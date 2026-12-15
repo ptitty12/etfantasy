@@ -118,25 +118,16 @@ export async function signup(req, res, body, ip) {
   if (INVITE_CODE && String(body.inviteCode || '').trim().toLowerCase() !== INVITE_CODE.toLowerCase()) {
     throw new HttpError(403, 'That league code is not right. Ask whoever invited you.');
   }
-  // A placeholder made for a carried-over fund can be claimed by signing up with its username.
-  const taken = (row) => row && !row.pass_hash.startsWith('!');
-  if (taken(q('SELECT pass_hash FROM users WHERE username = ?').get(username))) throw new HttpError(409, 'That username is taken.');
+  if (q('SELECT 1 FROM users WHERE username = ?').get(username)) throw new HttpError(409, 'That username is taken.');
 
   const passHash = await hashPassword(password);
   const recoveryCode = newRecoveryCode();
   const user = tx(() => {
-    const existing = q('SELECT id, pass_hash FROM users WHERE username = ?').get(username);
-    if (taken(existing)) throw new HttpError(409, 'That username is taken.');
+    if (q('SELECT 1 FROM users WHERE username = ?').get(username)) throw new HttpError(409, 'That username is taken.');
     const count = q('SELECT COUNT(*) AS n FROM users').get().n;
-    // The first real person to sign up runs the league; placeholders do not count.
+    // The first real person to sign up runs the league; archive accounts do not count.
     const real = q("SELECT COUNT(*) AS n FROM users WHERE pass_hash NOT LIKE '!%'").get().n;
     const isAdmin = ADMIN_USERNAME ? username.toLowerCase() === ADMIN_USERNAME : real === 0;
-    if (existing) {
-      q('UPDATE users SET username = ?, display_name = ?, pass_hash = ?, recovery_hash = ?, is_admin = ? WHERE id = ?').run(
-        username, body.displayName ? displayName : q('SELECT display_name FROM users WHERE id = ?').get(existing.id).display_name, passHash, sha(normalizeCode(recoveryCode)), isAdmin ? 1 : 0, existing.id,
-      );
-      return q('SELECT * FROM users WHERE id = ?').get(existing.id);
-    }
     const info = q('INSERT INTO users (username, display_name, pass_hash, recovery_hash, color, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
       username, displayName, passHash, sha(normalizeCode(recoveryCode)), AVATAR_COLORS[count % AVATAR_COLORS.length], isAdmin ? 1 : 0, Date.now(),
     );
@@ -216,6 +207,7 @@ export function updateProfile(user, body) {
 export function createResetLink(userId) {
   const target = q('SELECT * FROM users WHERE id = ?').get(Number(userId));
   if (!target) throw new HttpError(404, 'No such member.');
+  if (target.pass_hash.startsWith('!')) throw new HttpError(400, 'That is an archive account. Nobody signs in to it.');
   const token = crypto.randomBytes(24).toString('base64url');
   q('DELETE FROM reset_tokens WHERE user_id = ?').run(target.id);
   q('INSERT INTO reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha(token), target.id, Date.now() + RESET_LINK_HOURS * 3600_000);

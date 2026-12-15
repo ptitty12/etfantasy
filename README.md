@@ -56,7 +56,7 @@ Everything is in one file: `/data/etfantasy.db` (plus `-wal` and `-shm` files be
 
 The five portfolios from the 2025 game are in `data/legacy-funds.json` and load automatically the first time the server starts, with their original entry prices and a start date of 2025-01-01. They do not count toward the 3-fund limit. The league page has a switch to hide them, which also recalculates every number on the page without them.
 
-Each belongs to a placeholder account: `troy`, `jonah`, `simon`, `patrick` and `spy`. **Signing up with one of those usernames claims that account and its fund.** The commissioner can remove any of them from its fund page; a removed one is not loaded again.
+They are named `Troy '25`, `Jonah '25`, `Simon '25`, `Patrick '25` and `SPY '25`. Each belongs to an archive account (`troy_25` and so on) that nobody can sign in to, so the plain usernames stay free for real sign-ups. The commissioner can remove any of them from its fund page; a removed one is not loaded again.
 
 ## Forgotten passwords
 

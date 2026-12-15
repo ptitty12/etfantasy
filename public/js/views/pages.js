@@ -27,7 +27,7 @@ export function ManagerPage({ username }) {
       <${Avatar} user=${person} size=${64} />
       <div>
         <h1>${person.displayName}</h1>
-        <div class="by">@${person.username}${person.isAdmin ? ' · Commissioner' : ''} · ${person.claimed || !app.user ? `Joined ${dateLong(person.joinedAt)}` : 'Has not signed up yet'}</div>
+        <div class="by">@${person.username}${person.isAdmin ? ' · Commissioner' : ''} · ${person.claimed ? `Joined ${dateLong(person.joinedAt)}` : 'Carried over from the 2025 game'}</div>
       </div>
     </div>
 
@@ -151,10 +151,10 @@ export function SettingsPage() {
       ${user.isAdmin &&
       html`<${Section} title="Commissioner" note="When someone is locked out, send them a one-time link to choose a new password. You can also remove any fund from its page.">
         <div>
-          ${(league?.users || []).map(
+          ${(league?.users || []).filter((m) => m.claimed).map(
             (m) => html`<div class="list-row" key=${m.id}>
               <${Avatar} user=${m} size=${30} />
-              <span class="t"><div class="n">${m.displayName}</div><div class="m">@${m.username}${m.claimed ? '' : ' · has not signed up yet'}</div></span>
+              <span class="t"><div class="n">${m.displayName}</div><div class="m">@${m.username}</div></span>
               <button type="button" class="btn ghost" disabled=${busy === `link-${m.id}`} onClick=${() => resetLink(m)}>Reset link</button>
             </div>`,
           )}
