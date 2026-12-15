@@ -373,3 +373,132 @@ export async function getFund(ticker) {
     comments: comments.map((c) => ({ id: c.id, body: c.body, at: c.created_at, userId: c.user_id })),
   };
 }
+
+// --- Backtests: how a basket would have done had it been bought earlier ---
+
+const BACKTESTS = {
+  '6mo': { range: '6mo', interval: '1d', kind: 'day' },
+  '1y': { range: '1y', interval: '1d', kind: 'day' },
+  '2y': { range: '2y', interval: '1d', kind: 'day' },
+  '5y': { range: '5y', interval: '1wk', kind: 'week' },
+  '10y': { range: '10y', interval: '1wk', kind: 'week' },
+};
+export const BACKTEST_RANGES = Object.keys(BACKTESTS);
+const YEAR_SEC = 365.25 * 86400;
+
+/** The deepest fall from an earlier high, as a negative fraction. */
+function worstDrop(values) {
+  let peak = -Infinity;
+  let worst = 0;
+  for (const v of values) {
+    if (v > peak) peak = v;
+    else worst = Math.min(worst, v / peak - 1);
+  }
+  return worst;
+}
+
+/**
+ * Buy `cash` worth of a basket at its weights on the first day of the period
+ * and hold it, next to the benchmark given the same cash on the same day.
+ * A basket can only be tested from the day all of its holdings were trading.
+ */
+export async function backtest(basket, rangeKey, cash = STARTING_CASH) {
+  const spec = BACKTESTS[rangeKey];
+  if (!spec) throw new HttpError(400, `Pick a period: ${BACKTEST_RANGES.join(', ')}.`);
+  const bars = await getBars([...basket.map((h) => h.symbol), BENCHMARK], spec.range, spec.interval, 3_600_000);
+  const nowSec = Date.now() / 1000;
+  const track = (symbol) => {
+    const b = bars.get(symbol);
+    const pts = [];
+    if (b) for (let i = 0; i < b.t.length; i++) if (b.c[i] > 0) pts.push([barTime(b.t[i], spec, b.gmtoffset, nowSec), b.c[i]]);
+    return pts;
+  };
+  const benchPts = track(BENCHMARK);
+  const legs = [];
+  const missing = [];
+  for (const h of basket) {
+    const pts = track(h.symbol);
+    if (pts.length) legs.push({ ...h, pts, i: 0, last: null });
+    else missing.push(h.symbol);
+  }
+  if (!benchPts.length || !legs.length) throw new HttpError(503, 'Price history is unavailable right now. Try again in a minute.');
+
+  const periodStart = benchPts[0][0];
+  const start = Math.max(periodStart, ...legs.map((l) => l.pts[0][0]));
+  // Holdings that began trading after the period opened, newest first.
+  const lateBy = spec.kind === 'week' ? 8 * 86400 : 4 * 86400;
+  const limitedBy = legs.filter((l) => l.pts[0][0] > periodStart + lateBy).sort((a, b) => b.pts[0][0] - a.pts[0][0]).map((l) => l.symbol);
+
+  const advance = (leg, t) => {
+    while (leg.i < leg.pts.length && leg.pts[leg.i][0] <= t) leg.last = leg.pts[leg.i++][1];
+    return leg.last;
+  };
+  const benchLeg = { pts: benchPts, i: 0, last: null };
+  const totalWeight = legs.reduce((s, l) => s + l.weight, 0);
+  for (const leg of legs) {
+    leg.entry = advance(leg, start);
+    leg.shares = (cash * leg.weight) / totalWeight / leg.entry;
+  }
+  const benchEntry = advance(benchLeg, start);
+
+  const times = new Set([start]);
+  for (const leg of [...legs, benchLeg]) for (const [t] of leg.pts) if (t > start) times.add(t);
+  const series = [];
+  for (const t of [...times].sort((a, b) => a - b)) {
+    let v = 0;
+    for (const leg of legs) v += leg.shares * advance(leg, t);
+    series.push({ t, v, b: (cash * advance(benchLeg, t)) / benchEntry });
+  }
+
+  const end = series.at(-1);
+  const years = (end.t - start) / YEAR_SEC;
+  const yearly = (value) => (years >= 1 ? (value / cash) ** (1 / years) - 1 : null);
+  return {
+    range: rangeKey,
+    ranges: BACKTEST_RANGES,
+    cash,
+    benchmark: { symbol: BENCHMARK, name: BENCHMARK_NAME },
+    start: Math.round(start),
+    end: Math.round(end.t),
+    years,
+    value: round2(end.v),
+    ret: end.v / cash - 1,
+    benchValue: round2(end.b),
+    benchRet: end.b / cash - 1,
+    perYear: yearly(end.v),
+    benchPerYear: yearly(end.b),
+    worstDrop: worstDrop(series.map((p) => p.v)),
+    benchWorstDrop: worstDrop(series.map((p) => p.b)),
+    limitedBy,
+    missing,
+    holdings: legs
+      .map((l) => ({ symbol: l.symbol, name: l.name, weight: (l.weight / totalWeight) * 100, then: l.entry, now: l.last, ret: l.last / l.entry - 1, value: round2(l.shares * l.last) }))
+      .sort((a, b) => b.value - a.value),
+    series: tidy(series, 260),
+  };
+}
+
+/** A listed fund's basket at its launch weights, tested over an earlier period. */
+export function backtestFund(ticker, rangeKey) {
+  const fund = q('SELECT * FROM funds WHERE ticker = ?').get(String(ticker || ''));
+  if (!fund) throw new HttpError(404, 'That fund does not exist.');
+  const holdings = q('SELECT symbol, name, weight FROM holdings WHERE fund_id = ?').all(fund.id);
+  return backtest(holdings, rangeKey, fund.starting_cash);
+}
+
+/** A basket that is not a fund yet (the builder's draft). Weights are scaled to 100%. */
+export function backtestDraft(body) {
+  const list = Array.isArray(body?.holdings) ? body.holdings : [];
+  const seen = new Set();
+  const basket = [];
+  for (const h of list) {
+    const listing = getSymbol(String(h?.symbol || '').toUpperCase());
+    const weight = Number(h?.weight);
+    if (!listing || !(weight > 0) || seen.has(listing.s)) continue;
+    seen.add(listing.s);
+    basket.push({ symbol: listing.s, name: listing.n, weight });
+  }
+  if (!basket.length) throw new HttpError(400, 'Add a stock and give it an allocation first.');
+  if (basket.length > MAX_HOLDINGS) throw new HttpError(400, `A fund can hold at most ${MAX_HOLDINGS} stocks.`);
+  return backtest(basket, String(body?.range || '1y'));
+}

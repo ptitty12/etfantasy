@@ -75,6 +75,9 @@ route('GET', '/api/quotes', async ({ req, query }) => {
 route('GET', '/api/league', () => league.getLeague());
 route('POST', '/api/funds', ({ req, body }) => league.createFund(auth.requireUser(req), body));
 route('GET', '/api/funds/:ticker', ({ params }) => league.getFund(params.ticker));
+// What a fund's basket would have done over an earlier period. Open to everyone, like the fund itself.
+route('GET', '/api/funds/:ticker/backtest', ({ params, query }) => league.backtestFund(params.ticker, query.get('range') || '1y'));
+route('POST', '/api/backtest', ({ req, body }) => (auth.requireUser(req), league.backtestDraft(body)));
 route('DELETE', '/api/funds/:id', ({ req, params }) => league.deleteFund(auth.requireUser(req), params.id));
 route('POST', '/api/funds/:id/comments', ({ req, params, body }) => league.addComment(auth.requireUser(req), params.id, body));
 route('DELETE', '/api/comments/:id', ({ req, params }) => league.deleteComment(auth.requireUser(req), params.id));

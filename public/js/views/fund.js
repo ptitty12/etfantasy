@@ -4,6 +4,7 @@ import { AllocationBar, allocationSegments, ValueChart } from '../charts.js';
 import { ago, clock, dateLong, dir, money, pct, plural, price, signedMoney } from '../format.js';
 import { api, go, ranked, refreshLeague, toast, useAppState, userById } from '../store.js';
 import { Avatar, Delta, FundBadge, Icon, Loading, Modal } from '../ui.js';
+import { Backtest } from './backtest.js';
 
 function Comments({ fund, comments, league, me, onChange }) {
   const [body, setBody] = useState('');
@@ -135,6 +136,8 @@ export function FundPage({ ticker }) {
       <${ValueChart} series=${series} cash=${fund.startingCash} fundLabel=${fund.ticker} benchLabel=${benchName} daily=${data.resolution === 'daily'} />
       ${still && html`<div class="card-foot" style="padding-top:0">Listed while the market was closed. The line starts moving at the next open.</div>`}
     </section>
+
+    <${Backtest} sig=${fund.ticker} label=${fund.ticker} cash=${fund.startingCash} load=${(range) => api('GET', `/api/funds/${encodeURIComponent(fund.ticker)}/backtest?range=${range}`)} />
 
     <div class="fund-grid">
       <section class="card">

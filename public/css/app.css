@@ -367,7 +367,24 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   .dash, .fund-grid, .builder { grid-template-columns: minmax(0, 1fr); }
   .tiles { grid-template-columns: repeat(2, 1fr); }
 }
+/* --- Backtest --- */
+.bt { margin-top: 20px; }
+.bt-head { align-items: flex-start; flex-wrap: wrap; padding-bottom: 16px; }
+.bt-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; padding: 4px 24px 20px; }
+.bt-stat .label { font-size: 13px; color: var(--ink-2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bt-stat .value { font-size: 24px; font-weight: 700; letter-spacing: -0.025em; margin-top: 4px; line-height: 1.15; }
+.bt-stat .note { font-size: 13px; color: var(--ink-2); margin-top: 4px; }
+.bt-ask { display: flex; align-items: center; gap: 14px; padding: 4px 24px 24px; font-size: 14px; }
+.bt-ask.stale { padding-bottom: 16px; }
+.bt-more { border-top: 1px solid var(--line); margin-top: 8px; }
+.bt-more summary { padding: 14px 24px; font-size: 14px; font-weight: 500; color: var(--accent); cursor: pointer; list-style-position: inside; }
+.bt-more[open] summary { padding-bottom: 6px; }
+.bt .card-foot { border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 6px; line-height: 1.45; }
+.bt .card-foot b { color: var(--ink-2); font-weight: 600; }
+
 @media (max-width: 720px) {
+  .bt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bt-stat .value { font-size: 20px; }
   .nav-in { padding: 0 16px; gap: 12px; }
   .nav-links { gap: 0; }
   .nav-link { padding: 6px 9px; }

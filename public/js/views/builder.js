@@ -4,6 +4,7 @@ import { Sparkline } from '../charts.js';
 import { money, plural, price } from '../format.js';
 import { api, go, refreshLeague, toast, useAppState } from '../store.js';
 import { Delta, FundBadge, Icon, Modal } from '../ui.js';
+import { Backtest } from './backtest.js';
 
 const DRAFT_KEY = 'etf-draft';
 const blank = (color) => ({ name: '', ticker: '', tickerEdited: false, thesis: '', color, items: [] });
@@ -108,6 +109,7 @@ export function Builder() {
     });
 
   const total = draft.items.reduce((s, i) => s + toNum(i.weight), 0);
+  const weighted = draft.items.filter((i) => toNum(i.weight) > 0);
   const left = Math.round((100 - total) * 100) / 100;
   const full = Math.abs(left) < 0.01;
   const mineCount = league ? league.funds.filter((f) => f.userId === user.id && !f.legacy).length : 0;
@@ -227,6 +229,10 @@ export function Builder() {
         </div>
       </section>
     </div>
+
+    ${weighted.length > 0 &&
+    html`<${Backtest} manual sig=${weighted.map((i) => `${i.symbol}:${toNum(i.weight)}`).join(',')} label=${/^[A-Z]{2,5}$/.test(ticker) ? ticker : 'This basket'} cash=${cash}
+      load=${(range) => api('POST', '/api/backtest', { range, holdings: weighted.map((i) => ({ symbol: i.symbol, weight: toNum(i.weight) })) })} />`}
 
     ${review &&
     html`<${Modal} onClose=${() => !busy && setReview(false)}>

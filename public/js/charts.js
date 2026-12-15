@@ -31,6 +31,8 @@ function niceTicks(lo, hi, count = 4) {
   return ticks;
 }
 
+const LONG_SPAN = 300 * 86400;
+
 function xTicks(series, daily, x, right) {
   const n = series.length;
   const fmt = (t, opts) => new Date(t * 1000).toLocaleString('en-US', opts);
@@ -47,8 +49,11 @@ function xTicks(series, daily, x, right) {
   } else if (!daily && dayStarts.length <= 8) {
     ticks = dayStarts.map((i) => ({ i, label: fmt(series[i].t, { weekday: 'short', day: 'numeric' }), anchor: 'start' }));
   } else {
-    const want = 5;
-    ticks = Array.from({ length: want }, (_, k) => Math.round((k * (n - 1)) / (want - 1))).map((i) => ({ i, label: fmt(series[i].t, { month: 'short', day: 'numeric' }) }));
+    // Past about ten months a day and month alone is ambiguous: name the month and year instead.
+    const long = series[n - 1].t - series[0].t > LONG_SPAN;
+    const label = long ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' };
+    const want = long && right < 440 ? 3 : 5; // the longer labels need more room each
+    ticks = Array.from({ length: want }, (_, k) => Math.round((k * (n - 1)) / (want - 1))).map((i) => ({ i, label: fmt(series[i].t, label) }));
   }
   const seen = new Set();
   return ticks
@@ -61,7 +66,7 @@ function xTicks(series, daily, x, right) {
  * The fund's value through time against the benchmark given the same cash.
  * Points sit at equal spacing (nights and weekends take no room), like a trading chart.
  */
-export function ValueChart({ series, cash, fundLabel, benchLabel, daily }) {
+export function ValueChart({ series, cash, fundLabel, benchLabel, daily, height: wanted = 320 }) {
   const wrap = useRef(null);
   const [width, setWidth] = useState(720);
   const [hover, setHover] = useState(null);
@@ -72,7 +77,7 @@ export function ValueChart({ series, cash, fundLabel, benchLabel, daily }) {
     return () => ro.disconnect();
   }, []);
 
-  const height = width < 520 ? 230 : 320;
+  const height = width < 520 ? 230 : wanted;
   const m = { top: 14, right: 62, bottom: 26, left: 2 };
   const plotW = width - m.left - m.right;
   const plotH = height - m.top - m.bottom;
@@ -96,7 +101,7 @@ export function ValueChart({ series, cash, fundLabel, benchLabel, daily }) {
     const y = (v) => m.top + (1 - (v - lo) / (hi - lo)) * plotH;
     const line = (key) => series.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[key]).toFixed(1)}`).join('');
     return { lo, hi, x, y, fund: line('v'), bench: line('b'), yTicks: niceTicks(lo, hi, 4), xTicks: still ? [] : xTicks(series, daily, x, m.left + plotW) };
-  }, [series, width, cash, daily]);
+  }, [series, width, height, cash, daily]);
 
   const lastPt = series[n - 1];
   const d = dir(lastPt.v / cash - 1);
@@ -114,7 +119,7 @@ export function ValueChart({ series, cash, fundLabel, benchLabel, daily }) {
   const h = hover != null && hover < n ? series[hover] : null;
   const hx = h ? geo.x(hover) : 0;
   const when = (t) =>
-    new Date(t * 1000).toLocaleString('en-US', daily ? { weekday: 'short', month: 'short', day: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    new Date(t * 1000).toLocaleString('en-US', daily ? (series[n - 1].t - series[0].t > LONG_SPAN ? { month: 'short', day: 'numeric', year: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' }) : { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   return html`<div class="chart-wrap" ref=${wrap}>
     ${h &&

@@ -9,6 +9,7 @@ A fantasy league for stock pickers. Everyone gets $1,000 per fund, splits it acr
 - **No take-backs.** A launch can be undone for 30 minutes. After that the fund is permanent.
 - **Compete.** Funds rank by return since launch. Because funds start on different days, each is also measured against the S&P 500 (SPY) over the same days.
 - Each person can run up to 3 funds.
+- **Every fund has a backtest.** Its fund page shows what the same mix would be worth if it had been bought 6 months to 10 years ago, next to the S&P 500. The builder can run the same test on a basket before it is launched. It is a what-if only and never touches the standings.
 - **Anyone with the link can watch.** The league, fund pages and manager pages are public. An account is only needed to launch a fund or comment.
 
 ## Run it on your computer
