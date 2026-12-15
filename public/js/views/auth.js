@@ -50,6 +50,7 @@ export function AuthScreen({ path, config }) {
     try {
       if (mode === 'login') {
         const { user } = await api('POST', '/api/auth/login', { username: f.username, password: f.password });
+        if (path === '/login') go('/'); // otherwise stay on the page that asked for sign-in
         setUser(user);
       } else if (mode === 'signup') {
         const out = await api('POST', '/api/auth/signup', { username: f.username, password: f.password, displayName: f.displayName, inviteCode: f.inviteCode });
@@ -67,7 +68,9 @@ export function AuthScreen({ path, config }) {
   };
 
   const copy = {
-    login: { title: 'Run your own fund.', lede: '$1,000. Any stock on the market. Lock it in and race your friends.', cta: 'Sign in' },
+    login: path === '/new'
+      ? { title: 'Sign in to launch a fund.', lede: 'Watching is open to everyone. Running a fund takes an account.', cta: 'Sign in' }
+      : { title: 'Run your own fund.', lede: '$1,000. Any stock on the market. Lock it in and race your friends.', cta: 'Sign in' },
     signup: { title: 'Join the league.', lede: `Pick from ${config.symbolCount.toLocaleString()} stocks and funds. Your first fund takes two minutes.`, cta: 'Create account' },
     forgot: { title: 'Forgot your password?', lede: 'Enter the recovery code you saved when you joined, and choose a new password.', cta: 'Reset password' },
     token: { title: 'Choose a new password', lede: 'Your commissioner sent you this link. Pick a new password and you are back in.', cta: 'Save and sign in' },
@@ -93,7 +96,8 @@ export function AuthScreen({ path, config }) {
       html`<p class="form-note" style="text-align:center">No recovery code? Ask ${config.commissioner ? html`<b>${config.commissioner.displayName}</b>, your commissioner,` : 'your commissioner'} for a reset link.</p>`}
     </form>
     <p class="alt">
-      ${mode === 'login' ? html`New here? <a class="link" href="#/signup">Create an account</a>` : html`Already have an account? <a class="link" href="#/">Sign in</a>`}
+      ${mode === 'login' ? html`New here? <a class="link" href="#/signup">Create an account</a>` : html`Already have an account? <a class="link" href="#/login">Sign in</a>`}
     </p>
+    <p class="alt" style="margin-top:8px"><a class="link" href="#/">Just watching? See the league</a></p>
   </div></div>`;
 }

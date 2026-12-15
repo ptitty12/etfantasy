@@ -1,7 +1,15 @@
 // App state: who is signed in, the league snapshot, and the calls that change them.
 import { useEffect, useState } from '../vendor/preact-htm.js';
 
-export const state = { config: null, user: null, league: null, leagueError: null, toasts: [] };
+const saved = (key) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+export const state = { config: null, user: null, league: null, leagueError: null, toasts: [], showLegacy: saved('etf-legacy') !== 'hide' };
 const listeners = new Set();
 const emit = () => listeners.forEach((fn) => fn());
 
@@ -40,7 +48,6 @@ export async function api(method, path, body) {
 
 export function setUser(user) {
   state.user = user;
-  if (!user) state.league = null;
   emit();
 }
 
@@ -52,7 +59,6 @@ export async function loadConfig() {
 
 let leagueTimer = null;
 export async function refreshLeague() {
-  if (!state.user) return;
   try {
     state.league = await api('GET', '/api/league');
     state.leagueError = null;
@@ -88,6 +94,15 @@ export function toast(message) {
     state.toasts = state.toasts.filter((t) => t !== item);
     emit();
   }, 3600);
+}
+
+/** Show or hide the funds carried over from the 2025 game. Remembered on this device. */
+export function setShowLegacy(show) {
+  state.showLegacy = show;
+  try {
+    localStorage.setItem('etf-legacy', show ? 'show' : 'hide');
+  } catch {}
+  emit();
 }
 
 // --- Theme ---

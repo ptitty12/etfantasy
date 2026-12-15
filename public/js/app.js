@@ -41,6 +41,21 @@ function UserMenu({ user }) {
 
 function Nav({ user, path }) {
   const on = (test) => (test ? 'nav-link on' : 'nav-link');
+  if (!user) {
+    return html`<header class="nav">
+      <div class="nav-in">
+        <a class="brand" href="#/" aria-label="ETFantasy home"><${Logo} /><span>ETFantasy</span></a>
+        <nav class="nav-links">
+          <a class=${on(path === '/' || path.startsWith('/f/') || path.startsWith('/u/'))} href="#/">League</a>
+          <a class=${on(path === '/rules')} href="#/rules">Rules</a>
+        </nav>
+        <div class="nav-right">
+          <a class="btn ghost" href="#/login">Sign in</a>
+          <a class="btn blue" href="#/new">${Icon.plus(12)}<span class="new-label">New fund</span></a>
+        </div>
+      </div>
+    </header>`;
+  }
   return html`<header class="nav">
     <div class="nav-in">
       <a class="brand" href="#/" aria-label="ETFantasy home"><${Logo} /><span>ETFantasy</span></a>
@@ -70,19 +85,22 @@ function App() {
     loadConfig().catch((err) => setBootError(err.message));
   }, []);
   useEffect(() => {
-    if (app.user) startLeaguePolling();
+    startLeaguePolling();
     return stopLeaguePolling;
   }, [app.user?.id]);
 
   if (bootError) return html`<div class="auth"><div class="auth-in empty"><strong>ETFantasy is not responding</strong>${bootError}</div></div>`;
   if (!app.config) return null;
 
-  if (!app.user || path.startsWith('/reset/')) {
+  // Watching is open to everyone. These pages need an account.
+  const signInPage = ['/login', '/signup', '/forgot'].includes(path) || path.startsWith('/reset/');
+  const needsAccount = path === '/new' || path === '/settings';
+  if (path.startsWith('/reset/') || (!app.user && (signInPage || needsAccount))) {
     return html`<${AuthScreen} path=${path} config=${app.config} /><${Toasts} toasts=${app.toasts} />`;
   }
 
   let view;
-  if (path === '/') view = html`<${Dashboard} />`;
+  if (path === '/' || signInPage) view = html`<${Dashboard} />`;
   else if (path === '/new') view = html`<${Builder} />`;
   else if (path.startsWith('/f/')) view = html`<${FundPage} key=${path} ticker=${decodeURIComponent(path.slice(3))} />`;
   else if (path.startsWith('/u/')) view = html`<${ManagerPage} key=${path} username=${decodeURIComponent(path.slice(3))} />`;

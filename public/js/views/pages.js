@@ -17,7 +17,7 @@ export function ManagerPage({ username }) {
 
   const funds = ranked(league.funds.filter((f) => f.userId === person.id));
   const board = ranked(league.funds);
-  const isMe = person.id === app.user.id;
+  const isMe = person.id === app.user?.id;
   const avg = funds.length ? funds.reduce((s, f) => s + f.ret, 0) / funds.length : null;
   const total = funds.reduce((s, f) => s + f.value, 0);
   const invested = funds.reduce((s, f) => s + f.startingCash, 0);
@@ -27,7 +27,7 @@ export function ManagerPage({ username }) {
       <${Avatar} user=${person} size=${64} />
       <div>
         <h1>${person.displayName}</h1>
-        <div class="by">@${person.username}${person.isAdmin ? ' · Commissioner' : ''} · ${person.claimed ? `Joined ${dateLong(person.joinedAt)}` : 'Has not signed up yet'}</div>
+        <div class="by">@${person.username}${person.isAdmin ? ' · Commissioner' : ''} · ${person.claimed || !app.user ? `Joined ${dateLong(person.joinedAt)}` : 'Has not signed up yet'}</div>
       </div>
     </div>
 

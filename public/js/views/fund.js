@@ -34,16 +34,17 @@ function Comments({ fund, comments, league, me, onChange }) {
         const u = userById(league, c.userId);
         return html`<div class="say" key=${c.id}>
           <div class="hd"><${Avatar} user=${u} size=${20} /><b>${u?.displayName || 'Someone'}</b><span>${ago(c.at)}</span>
-            ${(c.userId === me.id || me.isAdmin) && html`<button type="button" class="icon-btn" style="margin-left:auto;width:24px;height:24px" aria-label="Delete comment" onClick=${() => remove(c.id)}>${Icon.x(10)}</button>`}
+            ${me && (c.userId === me.id || me.isAdmin) && html`<button type="button" class="icon-btn" style="margin-left:auto;width:24px;height:24px" aria-label="Delete comment" onClick=${() => remove(c.id)}>${Icon.x(10)}</button>`}
           </div>
           <p>${c.body}</p>
         </div>`;
       })}
     </div>
-    <form onSubmit=${post} style="display:flex;gap:8px;padding:4px 24px 22px">
+    ${!me && html`<p class="muted" style="font-size:14px;padding:4px 24px 22px"><a class="link" href="#/login">Sign in</a> to join the conversation.</p>`}
+    ${me && html`<form onSubmit=${post} style="display:flex;gap:8px;padding:4px 24px 22px">
       <input class="input" style="height:40px" maxlength="280" placeholder="Say something" aria-label="Add a comment" value=${body} onInput=${(e) => setBody(e.target.value)} />
       <button class="btn" style="height:40px" disabled=${busy || !body.trim()}>Post</button>
-    </form>
+    </form>`}
   </section>`;
 }
 
@@ -76,9 +77,10 @@ export function FundPage({ ticker }) {
 
   const { fund, series, comments } = data;
   const owner = userById(league, fund.userId);
-  const board = ranked(league.funds);
+  // Rank within what the league page shows: skip the 2025 picks if they are hidden there.
+  const board = ranked(app.showLegacy || fund.legacy ? league.funds : league.funds.filter((f) => !f.legacy));
   const rank = board.findIndex((f) => f.id === fund.id) + 1;
-  const mine = fund.userId === me.id;
+  const mine = fund.userId === me?.id;
   const canUndo = mine && Date.now() < fund.undoUntil;
   const still = series.every((p) => p.t === series[0].t);
   const segments = allocationSegments(fund.holdings, fund.value);
@@ -167,7 +169,7 @@ export function FundPage({ ticker }) {
           <div class="kv"><span>${benchName}, same days</span><span class=${dir(fund.benchRet)}>${pct(fund.benchRet)}</span></div>
           <div class="kv"><span>Best pick</span><span>${byRet[0].symbol} <span class=${dir(byRet[0].ret)}>${pct(byRet[0].ret)}</span></span></div>
           ${byRet.length > 1 && html`<div class="kv"><span>Worst pick</span><span>${byRet.at(-1).symbol} <span class=${dir(byRet.at(-1).ret)}>${pct(byRet.at(-1).ret)}</span></span></div>`}
-          ${me.isAdmin && !canUndo && html`<button type="button" class="btn danger block" style="margin-top:16px" onClick=${() => setConfirm(true)}>Remove fund</button>`}
+          ${me?.isAdmin && !canUndo && html`<button type="button" class="btn danger block" style="margin-top:16px" onClick=${() => setConfirm(true)}>Remove fund</button>`}
         </section>
         <${Comments} fund=${fund} comments=${comments} league=${league} me=${me} onChange=${() => Promise.all([load(), refreshLeague()])} />
       </aside>

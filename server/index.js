@@ -71,15 +71,10 @@ route('GET', '/api/quotes', async ({ req, query }) => {
 });
 
 // --- The league ---
-route('GET', '/api/league', ({ req }) => {
-  auth.requireUser(req);
-  return league.getLeague();
-});
+// Anyone may watch. Only building a fund or commenting needs an account.
+route('GET', '/api/league', () => league.getLeague());
 route('POST', '/api/funds', ({ req, body }) => league.createFund(auth.requireUser(req), body));
-route('GET', '/api/funds/:ticker', ({ req, params }) => {
-  auth.requireUser(req);
-  return league.getFund(params.ticker);
-});
+route('GET', '/api/funds/:ticker', ({ params }) => league.getFund(params.ticker));
 route('DELETE', '/api/funds/:id', ({ req, params }) => league.deleteFund(auth.requireUser(req), params.id));
 route('POST', '/api/funds/:id/comments', ({ req, params, body }) => league.addComment(auth.requireUser(req), params.id, body));
 route('DELETE', '/api/comments/:id', ({ req, params }) => league.deleteComment(auth.requireUser(req), params.id));

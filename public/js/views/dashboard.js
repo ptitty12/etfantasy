@@ -2,7 +2,7 @@
 import { html, useMemo, useState } from '../../vendor/preact-htm.js';
 import { Sparkline } from '../charts.js';
 import { age, ago, clock, dir, money, pct, plural } from '../format.js';
-import { ranked, useAppState, userById } from '../store.js';
+import { ranked, setShowLegacy, useAppState, userById } from '../store.js';
 import { Avatar, Delta, FundBadge, Loading, MarketPill, Seg } from '../ui.js';
 
 const METRICS = { ret: 'All time', dayPct: 'Today', alpha: 'vs S&P' };
@@ -45,7 +45,7 @@ function Leaderboard({ league, me }) {
           <div class="board-head"><span></span><span>Fund</span><span></span><span>Value</span><span>Today</span><span>${metric === 'alpha' ? 'vs S&P' : 'All time'}</span></div>
           ${board.map((f, i) => {
             const owner = userById(league, f.userId);
-            return html`<a class=${`board-row ${f.userId === me.id ? 'me' : ''}`} href=${`#/f/${f.ticker}`} key=${f.id}>
+            return html`<a class=${`board-row ${f.userId === me?.id ? 'me' : ''}`} href=${`#/f/${f.ticker}`} key=${f.id}>
               <span class=${`rank ${i === 0 ? 'r1' : ''}`}>${i + 1}</span>
               <span class="who"><${FundBadge} fund=${f} /><span class="t"><div class="n">${f.name}</div><div class="m">${owner?.displayName} · ${age(f.createdAt)}</div></span></span>
               <${Sparkline} values=${f.spark} base=${f.startingCash} />
@@ -183,15 +183,24 @@ function Awards({ league }) {
 
 export function Dashboard() {
   const app = useAppState();
-  const league = app.league;
+  const all = app.league;
   const me = app.user;
+  const hasLegacy = !!all?.funds.some((f) => f.legacy);
+  const hiding = hasLegacy && !app.showLegacy;
+  // With the 2025 picks hidden, every number on the page is worked out without them.
+  const league = useMemo(() => {
+    if (!all || !hiding) return all;
+    const funds = all.funds.filter((f) => !f.legacy);
+    const tickers = new Set(funds.map((f) => f.ticker));
+    return { ...all, funds, comments: all.comments.filter((c) => tickers.has(c.ticker)) };
+  }, [all, hiding]);
 
   if (!league) {
     return html`<main class="page">${app.leagueError ? html`<div class="card empty"><strong>Could not load the league</strong>${app.leagueError}</div>` : html`<${Loading} height=${420} />`}</main>`;
   }
 
   const funds = league.funds;
-  const mine = funds.filter((f) => f.userId === me.id);
+  const mine = me ? funds.filter((f) => f.userId === me.id) : [];
   const lead = ranked(funds)[0];
   const avg = funds.length ? funds.reduce((s, f) => s + f.ret, 0) / funds.length : 0;
   const ahead = funds.filter((f) => f.alpha > 0).length;
@@ -203,13 +212,16 @@ export function Dashboard() {
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><${MarketPill} market=${league.market} /><span class="faint" style="font-size:13px">Prices as of ${clock(league.asOf)}</span></div>
         <h1 class="h-page">The League</h1>
       </div>
+      ${hasLegacy && html`<${Seg} label="Which funds to show" value=${hiding ? 'new' : 'all'} onChange=${(v) => setShowLegacy(v === 'all')} options=${[['all', 'All funds'], ['new', 'Without 2025 picks']]} />`}
     </div>
+
+    ${!me && funds.length > 0 && html`<div class="banner"><span><b>Think you can do better?</b> Get ${money(league.startingCash).replace('.00', '')}, pick your stocks, and join the board.</span><a class="btn" href="#/signup">Join the league</a></div>`}
 
     ${league.pricesStale && html`<div class="banner warn">Live prices are unavailable right now. Showing the last prices we saw.</div>`}
 
     ${funds.length === 0
       ? html`<div class="card empty" style="padding:72px 24px">
-          <strong style="font-size:24px;letter-spacing:-0.02em">No funds yet</strong>
+          <strong style="font-size:24px;letter-spacing:-0.02em">${hiding ? 'No new funds yet' : 'No funds yet'}</strong>
           <p style="max-width:44ch;margin:8px auto 22px">You get ${money(league.startingCash).replace('.00', '')} and every stock on the market. Build a basket, lock it in, and the race starts.</p>
           <a class="btn blue lg" href="#/new">Launch the first fund</a>
         </div>`

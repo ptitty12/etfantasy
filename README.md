@@ -9,6 +9,7 @@ A fantasy league for stock pickers. Everyone gets $1,000 per fund, splits it acr
 - **No take-backs.** A launch can be undone for 30 minutes. After that the fund is permanent.
 - **Compete.** Funds rank by return since launch. Because funds start on different days, each is also measured against the S&P 500 (SPY) over the same days.
 - Each person can run up to 3 funds.
+- **Anyone with the link can watch.** The league, fund pages and manager pages are public. An account is only needed to launch a fund or comment.
 
 ## Run it on your computer
 
@@ -53,7 +54,7 @@ Everything is in one file: `/data/etfantasy.db` (plus `-wal` and `-shm` files be
 
 ## Carried-over 2025 picks
 
-The five portfolios from the 2025 game are in `data/legacy-funds.json` and load automatically the first time the server starts, with their original entry prices and a start date of 2025-01-01. They do not count toward the 3-fund limit.
+The five portfolios from the 2025 game are in `data/legacy-funds.json` and load automatically the first time the server starts, with their original entry prices and a start date of 2025-01-01. They do not count toward the 3-fund limit. The league page has a switch to hide them, which also recalculates every number on the page without them.
 
 Each belongs to a placeholder account: `troy`, `jonah`, `simon`, `patrick` and `spy`. **Signing up with one of those usernames claims that account and its fund.** The commissioner can remove any of them from its fund page; a removed one is not loaded again.
 
