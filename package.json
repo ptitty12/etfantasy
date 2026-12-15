@@ -1,0 +1,17 @@
+{
+  "name": "etfantasy",
+  "version": "1.0.0",
+  "description": "Fantasy ETF league: build a basket with $1,000, lock it in, and race your friends.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "symbols": "node scripts/build-symbols.js",
+    "demo": "node scripts/demo-data.js",
+    "demo:clear": "node scripts/demo-data.js --clear"
+  }
+}

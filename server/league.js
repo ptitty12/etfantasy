@@ -1,0 +1,375 @@
+// The game itself: listing a fund, and working out what every fund is worth.
+import { BENCHMARK, BENCHMARK_NAME, MAX_FUNDS_PER_USER, MAX_HOLDINGS, STARTING_CASH, UNDO_WINDOW_MS } from './config.js';
+import { q, tx } from './db.js';
+import { HttpError } from './http.js';
+import { getBars, getQuotes, getSplits, marketClock, saveQuotes, thin } from './market.js';
+import { getSymbol } from './symbols.js';
+
+export const FUND_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647', '#1d1d1f'];
+
+const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const round2 = (n) => Math.round(n * 100) / 100;
+
+// ---------------------------------------------------------------------------
+// Listing a fund
+// ---------------------------------------------------------------------------
+
+export async function createFund(user, body) {
+  const name = text(body.name, 60);
+  if (name.length < 2 || name.length > 40) throw new HttpError(400, 'Give your fund a name between 2 and 40 characters.');
+  const ticker = String(body.ticker || '').trim().toUpperCase();
+  if (!/^[A-Z]{2,5}$/.test(ticker)) throw new HttpError(400, 'Fund tickers are 2 to 5 letters.');
+  const thesis = text(body.thesis, 280);
+  const color = FUND_COLORS.includes(body.color) ? body.color : FUND_COLORS[0];
+
+  if (!Array.isArray(body.holdings) || body.holdings.length < 1) throw new HttpError(400, 'Add at least one stock.');
+  if (body.holdings.length > MAX_HOLDINGS) throw new HttpError(400, `A fund can hold up to ${MAX_HOLDINGS} stocks.`);
+  const picks = [];
+  const seen = new Set();
+  for (const h of body.holdings) {
+    const listing = getSymbol(h?.symbol);
+    if (!listing) throw new HttpError(400, `${text(h?.symbol, 12) || 'One of your picks'} is not a listed stock.`);
+    if (seen.has(listing.s)) throw new HttpError(400, `${listing.s} is in your basket twice.`);
+    seen.add(listing.s);
+    const weight = Number(h.weight);
+    if (!(weight > 0)) throw new HttpError(400, `Give ${listing.s} an allocation above zero.`);
+    picks.push({ symbol: listing.s, name: listing.n, weight });
+  }
+  const total = picks.reduce((s, p) => s + p.weight, 0);
+  if (Math.abs(total - 100) > 0.05) throw new HttpError(400, `Your allocations add up to ${round2(total)}%. They need to total 100%.`);
+
+  if (q('SELECT COUNT(*) AS n FROM funds WHERE user_id = ? AND legacy = 0').get(user.id).n >= MAX_FUNDS_PER_USER) {
+    throw new HttpError(400, `You already run ${MAX_FUNDS_PER_USER} funds, which is the limit.`);
+  }
+  if (q('SELECT 1 FROM funds WHERE ticker = ?').get(ticker)) throw new HttpError(409, `The ticker ${ticker} is taken. Pick another.`);
+
+  // Lock prices right now. No stale fallback: an entry price must be real.
+  const quotes = await getQuotes([...picks.map((p) => p.symbol), BENCHMARK], { maxAgeMs: 15_000, fallback: false });
+  const unpriced = picks.filter((p) => !quotes.get(p.symbol)).map((p) => p.symbol);
+  if (unpriced.length) throw new HttpError(400, `No price available right now for ${unpriced.join(', ')}. Remove ${unpriced.length > 1 ? 'them' : 'it'} or try again in a minute.`);
+  const bench = quotes.get(BENCHMARK);
+  if (!bench) throw new HttpError(503, 'Prices are unavailable right now. Try again in a minute.');
+
+  // Dollars per pick, to the cent, summing exactly to the starting cash.
+  for (const p of picks) p.cost = round2((STARTING_CASH * p.weight) / total);
+  const drift = round2(STARTING_CASH - picks.reduce((s, p) => s + p.cost, 0));
+  const biggest = picks.reduce((a, b) => (b.cost > a.cost ? b : a));
+  biggest.cost = round2(biggest.cost + drift);
+  const tiny = picks.find((p) => p.cost < 1);
+  if (tiny) throw new HttpError(400, `${tiny.symbol} needs at least $1.`);
+
+  const now = Date.now();
+  const id = tx(() => {
+    if (q('SELECT 1 FROM funds WHERE ticker = ?').get(ticker)) throw new HttpError(409, `The ticker ${ticker} is taken. Pick another.`);
+    const info = q('INSERT INTO funds (user_id, ticker, name, thesis, color, starting_cash, bench_entry, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      user.id, ticker, name, thesis, color, STARTING_CASH, bench.price, now,
+    );
+    const add = q('INSERT INTO holdings (fund_id, symbol, name, weight, cost, entry_price, shares) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    for (const p of picks) {
+      const price = quotes.get(p.symbol).price;
+      add.run(info.lastInsertRowid, p.symbol, p.name, round2((p.cost / STARTING_CASH) * 100), p.cost, price, p.cost / price);
+    }
+    return Number(info.lastInsertRowid);
+  });
+  invalidate();
+  return { id, ticker };
+}
+
+export function deleteFund(user, fundId) {
+  const fund = q('SELECT * FROM funds WHERE id = ?').get(Number(fundId));
+  if (!fund) throw new HttpError(404, 'That fund does not exist.');
+  const withinUndo = Date.now() - fund.created_at < UNDO_WINDOW_MS;
+  if (!user.is_admin && !(fund.user_id === user.id && withinUndo)) {
+    throw new HttpError(403, fund.user_id === user.id ? 'The undo window has closed. This fund is permanent now.' : 'That is not your fund.');
+  }
+  q('DELETE FROM funds WHERE id = ?').run(fund.id);
+  invalidate();
+  return { ok: true };
+}
+
+export function addComment(user, fundId, body) {
+  const fund = q('SELECT id FROM funds WHERE id = ?').get(Number(fundId));
+  if (!fund) throw new HttpError(404, 'That fund does not exist.');
+  const message = String(body.body ?? '').trim().slice(0, 280);
+  if (!message) throw new HttpError(400, 'Say something first.');
+  q('INSERT INTO comments (fund_id, user_id, body, created_at) VALUES (?, ?, ?, ?)').run(fund.id, user.id, message, Date.now());
+  invalidate();
+  return { ok: true };
+}
+
+export function deleteComment(user, commentId) {
+  const c = q('SELECT * FROM comments WHERE id = ?').get(Number(commentId));
+  if (!c) throw new HttpError(404, 'That comment is gone.');
+  if (c.user_id !== user.id && !user.is_admin) throw new HttpError(403, 'That is not your comment.');
+  q('DELETE FROM comments WHERE id = ?').run(c.id);
+  invalidate();
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Stock splits
+// ---------------------------------------------------------------------------
+
+/**
+ * When a held stock splits, its price drops overnight but nothing was lost.
+ * Adjust share counts and entry prices so funds are unaffected.
+ */
+export async function applySplits() {
+  const rows = q(`SELECT h.id, h.symbol, COALESCE(h.split_checked_at, f.created_at) AS since
+                  FROM holdings h JOIN funds f ON f.id = h.fund_id`).all();
+  const bySymbol = new Map();
+  for (const r of rows) (bySymbol.get(r.symbol) || bySymbol.set(r.symbol, []).get(r.symbol)).push(r);
+  let applied = 0;
+  for (const [symbol, held] of bySymbol) {
+    const now = Date.now();
+    let splits;
+    try {
+      splits = await getSplits(symbol, Math.min(...held.map((h) => h.since)) / 1000 - 86400);
+    } catch {
+      continue; // try again next round
+    }
+    tx(() => {
+      for (const h of held) {
+        const ratio = splits.filter((s) => s.time * 1000 > h.since && s.time * 1000 <= now).reduce((r, s) => r * s.ratio, 1);
+        if (ratio !== 1) {
+          q('UPDATE holdings SET shares = shares * ?, entry_price = entry_price / ? WHERE id = ?').run(ratio, ratio, h.id);
+          applied += 1;
+          console.log(`[splits] ${symbol} split ${ratio}:1, adjusted holding ${h.id}`);
+        }
+        q('UPDATE holdings SET split_checked_at = ? WHERE id = ?').run(now, h.id);
+      }
+    });
+  }
+  if (applied) invalidate();
+  return applied;
+}
+
+// ---------------------------------------------------------------------------
+// Valuation
+// ---------------------------------------------------------------------------
+
+/** Which price bars draw a fund's chart, by how old the fund is. */
+function barSpec(ageMs) {
+  const days = ageMs / 86_400_000;
+  const open = marketClock().open;
+  if (days <= 4) return { range: '5d', interval: '5m', kind: 'intraday', step: 300, ttl: open ? 90_000 : 1_800_000 };
+  if (days <= 27) return { range: '1mo', interval: '30m', kind: 'intraday', step: 1800, ttl: open ? 600_000 : 3_600_000 };
+  if (days <= 85) return { range: '3mo', interval: '1d', kind: 'day', ttl: open ? 1_800_000 : 7_200_000 };
+  if (days <= 350) return { range: '1y', interval: '1d', kind: 'day', ttl: open ? 1_800_000 : 7_200_000 };
+  if (days <= 700) return { range: '2y', interval: '1d', kind: 'day', ttl: 7_200_000 };
+  if (days <= 1800) return { range: '5y', interval: '1d', kind: 'day', ttl: 7_200_000 };
+  return { range: 'max', interval: '1wk', kind: 'week', ttl: 7_200_000 };
+}
+
+/** The moment a bar's closing price became true, in unix seconds. */
+function barTime(ts, spec, gmtoffset, nowSec) {
+  let t;
+  if (spec.kind === 'intraday') t = ts + spec.step;
+  else {
+    const local = ts + gmtoffset;
+    const dayStart = local - (((local % 86400) + 86400) % 86400);
+    t = dayStart + (spec.kind === 'week' ? 4 * 86400 : 0) + 16 * 3600 - gmtoffset;
+  }
+  return Math.min(t, nowSec);
+}
+
+function valueFund(fund, holdings, quotes) {
+  const createdSec = fund.created_at / 1000;
+  let value = 0;
+  let dayBase = 0;
+  let liveTime = 0;
+  const rows = holdings.map((h) => {
+    const quote = quotes.get(h.symbol);
+    const price = quote?.price ?? h.entry_price;
+    const worth = h.shares * price;
+    // "Today" starts at yesterday's close, unless the fund launched after this session opened.
+    let base = quote?.prevClose ?? price;
+    if (quote) {
+      const local = quote.time + quote.gmtoffset;
+      const sessionOpen = local - (((local % 86400) + 86400) % 86400) + 9.5 * 3600 - quote.gmtoffset;
+      if (createdSec > sessionOpen) base = h.entry_price;
+      liveTime = Math.max(liveTime, quote.time);
+    }
+    value += worth;
+    dayBase += h.shares * base;
+    return {
+      symbol: h.symbol,
+      name: h.name,
+      weight: h.weight,
+      cost: h.cost,
+      entry: h.entry_price,
+      shares: h.shares,
+      price,
+      value: worth,
+      ret: price / h.entry_price - 1,
+      dayPct: base > 0 ? price / base - 1 : 0,
+      priced: !!quote && !quote.stale,
+    };
+  });
+  rows.sort((a, b) => b.value - a.value);
+  const bench = quotes.get(BENCHMARK);
+  const benchRet = bench ? bench.price / fund.bench_entry - 1 : 0;
+  const ret = value / fund.starting_cash - 1;
+  return {
+    id: fund.id,
+    ticker: fund.ticker,
+    name: fund.name,
+    thesis: fund.thesis,
+    color: fund.color,
+    userId: fund.user_id,
+    createdAt: fund.created_at,
+    legacy: !!fund.legacy,
+    startingCash: fund.starting_cash,
+    value,
+    ret,
+    dayPct: dayBase > 0 ? value / dayBase - 1 : 0,
+    dayAbs: value - dayBase,
+    benchRet,
+    alpha: ret - benchRet,
+    liveTime: Math.max(liveTime, createdSec),
+    holdings: rows,
+  };
+}
+
+/** A fund's value through time: [{ t, v, b }] with b = the benchmark given the same cash on the same day. */
+function buildSeries(fund, holdings, bars, valued, spec, nowSec) {
+  const createdSec = fund.created_at / 1000;
+  const cash = fund.starting_cash;
+  const track = (symbol, start) => {
+    const b = bars.get(symbol);
+    const pts = [];
+    if (b) {
+      for (let i = 0; i < b.t.length; i++) {
+        if (b.c[i] == null) continue;
+        const t = barTime(b.t[i], spec, b.gmtoffset, nowSec);
+        if (t > createdSec) pts.push([t, b.c[i]]);
+      }
+    }
+    return { pts, i: 0, last: start };
+  };
+  const legs = holdings.map((h) => ({ shares: h.shares, ...track(h.symbol, h.entry_price) }));
+  const benchLeg = track(BENCHMARK, fund.bench_entry);
+  const liveT = valued.liveTime;
+
+  const times = new Set();
+  for (const leg of [...legs, benchLeg]) for (const [t] of leg.pts) if (t < liveT - 30) times.add(t);
+  const advance = (leg, t) => {
+    while (leg.i < leg.pts.length && leg.pts[leg.i][0] <= t) leg.last = leg.pts[leg.i++][1];
+    return leg.last;
+  };
+
+  const series = [{ t: createdSec, v: cash, b: cash }];
+  for (const t of [...times].sort((a, b) => a - b)) {
+    let v = 0;
+    for (const leg of legs) v += leg.shares * advance(leg, t);
+    series.push({ t, v, b: (cash * advance(benchLeg, t)) / fund.bench_entry });
+  }
+  series.push({ t: liveT, v: valued.value, b: cash * (1 + valued.benchRet) });
+  return series;
+}
+
+const tidy = (series, n) => thin(series, n).map((p) => ({ t: Math.round(p.t), v: round2(p.v), b: round2(p.b) }));
+
+function loadAll() {
+  const funds = q('SELECT * FROM funds ORDER BY created_at').all();
+  const byFund = new Map(funds.map((f) => [f.id, []]));
+  for (const h of q('SELECT * FROM holdings').all()) byFund.get(h.fund_id)?.push(h);
+  return { funds, byFund };
+}
+
+function marketStatus(quotes) {
+  const clock = marketClock();
+  const bench = quotes.get(BENCHMARK);
+  // The clock does not know holidays; a benchmark that has not traded lately does.
+  if (clock.open && bench && Date.now() / 1000 - bench.time > 1800) return { open: false, label: 'Market closed' };
+  return clock;
+}
+
+let leagueCache = null;
+let leagueInflight = null;
+export function invalidate() {
+  leagueCache = null;
+}
+
+async function computeLeague() {
+  const { funds, byFund } = loadAll();
+  const symbols = new Set([BENCHMARK]);
+  for (const hs of byFund.values()) for (const h of hs) symbols.add(h.symbol);
+  const quotes = await getQuotes([...symbols]);
+  if (funds.length) saveQuotes(quotes);
+
+  const now = Date.now();
+  const nowSec = now / 1000;
+  const valued = funds.map((f) => ({ fund: f, v: valueFund(f, byFund.get(f.id), quotes), spec: barSpec(now - f.created_at) }));
+
+  // One batch of bars per chart resolution, shared by every fund that uses it.
+  const groups = new Map();
+  for (const item of valued) {
+    const k = `${item.spec.range}|${item.spec.interval}`;
+    if (!groups.has(k)) groups.set(k, { spec: item.spec, symbols: new Set([BENCHMARK]), items: [] });
+    const g = groups.get(k);
+    g.items.push(item);
+    for (const h of byFund.get(item.fund.id)) g.symbols.add(h.symbol);
+  }
+  await Promise.all(
+    [...groups.values()].map(async (g) => {
+      const bars = await getBars([...g.symbols], g.spec.range, g.spec.interval, g.spec.ttl);
+      for (const item of g.items) {
+        const series = buildSeries(item.fund, byFund.get(item.fund.id), bars, item.v, g.spec, nowSec);
+        item.v.spark = thin(series, 40).map((p) => round2(p.v));
+      }
+    }),
+  );
+
+  const users = q('SELECT id, username, display_name, color, is_admin, created_at, pass_hash FROM users ORDER BY created_at').all();
+  const comments = q(`SELECT c.id, c.body, c.created_at, c.user_id, f.ticker FROM comments c JOIN funds f ON f.id = c.fund_id
+                      ORDER BY c.created_at DESC LIMIT 12`).all();
+  const bench = quotes.get(BENCHMARK);
+  return {
+    asOf: now,
+    market: marketStatus(quotes),
+    startingCash: STARTING_CASH,
+    maxFunds: MAX_FUNDS_PER_USER,
+    undoWindowMs: UNDO_WINDOW_MS,
+    pricesStale: !bench || !!bench.stale,
+    benchmark: { symbol: BENCHMARK, name: BENCHMARK_NAME, price: bench?.price ?? null, dayPct: bench?.prevClose ? bench.price / bench.prevClose - 1 : null },
+    users: users.map((u) => ({ id: u.id, username: u.username, displayName: u.display_name, color: u.color, isAdmin: !!u.is_admin, joinedAt: u.created_at, claimed: !u.pass_hash.startsWith('!') })),
+    funds: valued.map((x) => x.v),
+    comments: comments.map((c) => ({ id: c.id, body: c.body, at: c.created_at, userId: c.user_id, ticker: c.ticker })),
+  };
+}
+
+/** Everything the dashboard needs, recomputed at most every few seconds. */
+export async function getLeague() {
+  const maxAge = marketClock().open ? 15_000 : 60_000;
+  if (leagueCache && Date.now() - leagueCache.asOf < maxAge) return leagueCache;
+  if (!leagueInflight) {
+    leagueInflight = computeLeague()
+      .then((data) => (leagueCache = data))
+      .finally(() => (leagueInflight = null));
+  }
+  return leagueInflight;
+}
+
+/** One fund in full: its value history against the benchmark, and its comments. */
+export async function getFund(ticker) {
+  const fund = q('SELECT * FROM funds WHERE ticker = ?').get(String(ticker || ''));
+  if (!fund) throw new HttpError(404, 'That fund does not exist.');
+  const holdings = q('SELECT * FROM holdings WHERE fund_id = ?').all(fund.id);
+  const symbols = [...holdings.map((h) => h.symbol), BENCHMARK];
+  const now = Date.now();
+  const spec = barSpec(now - fund.created_at);
+  const [quotes, bars] = await Promise.all([getQuotes(symbols), getBars(symbols, spec.range, spec.interval, spec.ttl)]);
+  const valued = valueFund(fund, holdings, quotes);
+  const series = tidy(buildSeries(fund, holdings, bars, valued, spec, now / 1000), 260);
+  const comments = q(`SELECT c.id, c.body, c.created_at, c.user_id FROM comments c WHERE c.fund_id = ? ORDER BY c.created_at`).all(fund.id);
+  return {
+    asOf: now,
+    market: marketStatus(quotes),
+    benchmark: { symbol: BENCHMARK, name: BENCHMARK_NAME },
+    resolution: spec.kind === 'intraday' ? 'intraday' : 'daily',
+    fund: { ...valued, undoUntil: fund.created_at + UNDO_WINDOW_MS },
+    series,
+    comments: comments.map((c) => ({ id: c.id, body: c.body, at: c.created_at, userId: c.user_id })),
+  };
+}

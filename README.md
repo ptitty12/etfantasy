@@ -1,0 +1,69 @@
+# ETFantasy
+
+A fantasy league for stock pickers. Everyone gets $1,000 per fund, splits it across any US-listed stocks, and launches. Prices lock at launch, the fund can never be edited, and a live leaderboard shows who is winning.
+
+## The game
+
+- **Build a basket.** Up to 50 stocks or ETFs per fund, in any proportions, from about 11,700 US listings.
+- **Launch.** Every stock is bought at its current price. That moment is the fund's first day.
+- **No take-backs.** A launch can be undone for 30 minutes. After that the fund is permanent.
+- **Compete.** Funds rank by return since launch. Because funds start on different days, each is also measured against the S&P 500 (SPY) over the same days.
+- Each person can run up to 3 funds.
+
+## Run it on your computer
+
+Needs Node.js 22.13 or newer. There is nothing to install.
+
+```
+npm start
+```
+
+Open http://localhost:3000 and create an account. **The first account becomes the commissioner.**
+
+To see the app with history in it, add pretend managers and backdated funds (local testing only):
+
+```
+npm run demo
+npm run demo:clear
+```
+
+## Deploy with Dokploy
+
+1. Create an **Application** and point it at this repository. Build type: **Dockerfile**.
+2. Under **Advanced → Volumes**, add a **Volume Mount** with mount path `/data`. This holds the database. Use a volume mount, not a bind mount: the app runs as a non-root user and a bind-mounted host folder would not be writable.
+3. Under **Domains**, add your domain with container port `3000` and turn on HTTPS.
+4. Optional: set environment variables from the table below.
+5. Deploy, open the site, and sign up first so you are the commissioner.
+
+### Settings
+
+| Variable | Default | What it does |
+|---|---|---|
+| `INVITE_CODE` | none | When set, people need this code to sign up. Recommended on a public domain. |
+| `ADMIN_USERNAME` | first account | Username that is always the commissioner. |
+| `STARTING_CASH` | `1000` | Cash each fund starts with. |
+| `MAX_FUNDS_PER_USER` | `3` | Funds one person may run. |
+| `UNDO_WINDOW_MINUTES` | `30` | How long a launch can be undone. |
+| `PORT` | `3000` | Port the server listens on. |
+| `DATA_DIR` | `/data` in Docker | Folder for the database. |
+
+### Backups
+
+Everything is in one file: `/data/etfantasy.db` (plus `-wal` and `-shm` files beside it while running). Copy that folder to back up the league.
+
+## Forgotten passwords
+
+There is no email. People get back in one of two ways:
+
+- **Recovery code.** Shown once at sign-up. "Forgot password?" on the sign-in page takes the code and a new password.
+- **Commissioner reset link.** In Settings, the commissioner can create a one-time link for any member, valid for 48 hours.
+
+Sessions last a year, so most people never sign in twice.
+
+## How it works
+
+- `server/` is a Node server with no dependencies. It uses Node's built-in SQLite.
+- `public/` is the web app. It is plain JavaScript modules (Preact, vendored in `public/vendor/`), so there is no build step.
+- `data/symbols.json` is a snapshot of every US-listed stock and ETF from the NASDAQ Trader symbol directory. The server refreshes it weekly. Rebuild the snapshot with `npm run symbols`.
+- Prices come from Yahoo Finance's public chart feed. It is free and needs no key, but it is unofficial: it can lag a few minutes and could change or rate-limit without notice. All price fetching is in `server/market.js` if you ever need to swap the source.
+- Stock splits in held stocks are detected and share counts adjusted, so a split does not change a fund's value. Dividends are not counted. A stock that is delisted or renamed keeps its last known price.

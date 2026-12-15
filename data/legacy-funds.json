@@ -1,0 +1,31 @@
+{
+  "note": "Picks from the 2025 game, carried over from the old site. Each holding is [symbol, entry price, dollars]. Loaded once at server start.",
+  "createdAt": "2025-01-01T12:00:00Z",
+  "startingCash": 1000,
+  "benchEntry": 580.49,
+  "funds": [
+    {
+      "key": "2025:troy", "username": "troy", "displayName": "Troy", "ticker": "TROY", "name": "Troy 2025 pick", "color": "#f47230",
+      "holdings": [["MSTR", 327.91, 200], ["AVAV", 165.03, 200], ["MPWR", 591.23, 200], ["SMTC", 66.15, 200], ["VCEL", 59.5, 200]]
+    },
+    {
+      "key": "2025:jonah", "username": "jonah", "displayName": "Jonah", "ticker": "JONAH", "name": "Jonah 2025 pick", "color": "#00b894",
+      "holdings": [["NVDA", 135.91, 200], ["MSFT", 418.95, 200], ["LMT", 468.05, 200], ["BA", 172, 200], ["WMT", 93, 200]]
+    },
+    {
+      "key": "2025:simon", "username": "simon", "displayName": "Simon", "ticker": "SIMON", "name": "Simon 2025 pick", "color": "#6a4ce2",
+      "holdings": [["BA", 172, 200], ["PLTR", 67.26, 200], ["RIO", 58.84, 200], ["IBIT", 53.84, 200], ["GE", 171.69, 200]]
+    },
+    {
+      "key": "2025:patrick", "username": "patrick", "displayName": "Patrick", "ticker": "PAT", "name": "Patrick 2025 pick", "color": "#257de0",
+      "holdings": [
+        ["AAPL", 236.85, 80], ["MSFT", 418.95, 80], ["GOOG", 193.17, 80], ["META", 615.86, 80], ["AMZN", 218.94, 80],
+        ["GE", 171.69, 100], ["HON", 218.19, 100], ["MMM", 131.21, 100], ["BA", 172, 100], ["GD", 259.38, 100], ["DE", 408.57, 100]
+      ]
+    },
+    {
+      "key": "2025:spy", "username": "spy", "displayName": "S&P 500", "ticker": "SPY", "name": "SPY 2025 pick", "color": "#1d1d1f",
+      "holdings": [["SPY", 580.49, 1000]]
+    }
+  ]
+}

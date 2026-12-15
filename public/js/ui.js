@@ -1,0 +1,70 @@
+// Small shared pieces: marks, badges, deltas, modal, segmented control.
+import { html, useEffect } from '../vendor/preact-htm.js';
+import { dir, pct } from './format.js';
+
+export function Logo({ size = 26 }) {
+  return html`<svg width=${size} height=${size} viewBox="0 0 32 32" aria-hidden="true">
+    <rect width="32" height="32" rx="8.5" fill="var(--ink)" />
+    <path d="M7.5 21.5l5.2-6 4 3.4 7.8-9.4" fill="none" stroke="var(--bg)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="24.5" cy="9.5" r="2.4" fill="#30d158" />
+  </svg>`;
+}
+
+export const Icon = {
+  plus: (s = 14) => html`<svg width=${s} height=${s} viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>`,
+  check: (s = 14) => html`<svg width=${s} height=${s} viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>`,
+  x: (s = 12) => html`<svg width=${s} height=${s} viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>`,
+  search: (s = 17) => html`<svg width=${s} height=${s} viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.8" cy="7.8" r="5.3" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="M12 12l4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>`,
+  back: (s = 14) => html`<svg width=${s} height=${s} viewBox="0 0 14 14" aria-hidden="true"><path d="M8.5 2.5L4 7l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>`,
+  up: (s = 9) => html`<svg width=${s} height=${s} viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5l4 6.5H1z" fill="currentColor" /></svg>`,
+  down: (s = 9) => html`<svg width=${s} height=${s} viewBox="0 0 10 10" aria-hidden="true"><path d="M5 8.5L1 2h8z" fill="currentColor" /></svg>`,
+};
+
+/** A signed percentage with an arrow, so gain and loss never rest on color alone. */
+export function Delta({ value, chip = false, digits = 2 }) {
+  const d = dir(value);
+  return html`<span class=${`delta ${d} ${chip ? 'chip' : ''}`}>${d === 'up' ? Icon.up() : d === 'down' ? Icon.down() : null}<span class="sr">${d === 'up' ? 'up ' : d === 'down' ? 'down ' : ''}</span>${pct(value, digits).replace(/^[+−]/, '')}</span>`;
+}
+
+/** A fund's app-icon style mark: its ticker on its color. */
+export function FundBadge({ fund, size = 40 }) {
+  const t = fund.ticker || '';
+  const fs = size * (t.length >= 5 ? 0.24 : t.length === 4 ? 0.28 : t.length === 3 ? 0.33 : 0.4);
+  return html`<span class="badge" style=${`width:${size}px;height:${size}px;background:${fund.color};font-size:${fs}px`}>${t}</span>`;
+}
+
+export function Avatar({ user, size = 28 }) {
+  const name = user?.displayName || user?.username || '?';
+  return html`<span class="avatar" style=${`width:${size}px;height:${size}px;background:${user?.color || '#8e8e93'};font-size:${size * 0.42}px`}>${name.trim()[0]?.toUpperCase()}</span>`;
+}
+
+export function Seg({ value, options, onChange, label }) {
+  return html`<div class="seg" role="group" aria-label=${label}>
+    ${options.map(([v, text]) => html`<button type="button" class=${v === value ? 'on' : ''} aria-pressed=${v === value} onClick=${() => onChange(v)}>${text}</button>`)}
+  </div>`;
+}
+
+export function Modal({ onClose, children }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose?.();
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, []);
+  return html`<div class="scrim" onClick=${(e) => e.target === e.currentTarget && onClose?.()}>
+    <div class="modal" role="dialog" aria-modal="true">${children}</div>
+  </div>`;
+}
+
+export function MarketPill({ market }) {
+  if (!market) return null;
+  return html`<span class=${`pill ${market.open ? 'live' : ''}`}><span class="dot"></span>${market.label}</span>`;
+}
+
+export function Loading({ height = 240 }) {
+  return html`<div class="skeleton" style=${`height:${height}px`} aria-label="Loading"></div>`;
+}
