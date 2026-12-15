@@ -212,7 +212,7 @@ export function Dashboard() {
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><${MarketPill} market=${league.market} /><span class="faint" style="font-size:13px">Prices as of ${clock(league.asOf)}</span></div>
         <h1 class="h-page">The League</h1>
       </div>
-      ${hasLegacy && html`<${Seg} label="Which funds to show" value=${hiding ? 'new' : 'all'} onChange=${(v) => setShowLegacy(v === 'all')} options=${[['all', 'All funds'], ['new', "Without '25 picks"]]} />`}
+      ${hasLegacy && html`<${Seg} label="Which funds to show" value=${hiding ? 'new' : 'all'} onChange=${(v) => setShowLegacy(v === 'all')} options=${[['all', 'All funds'], ['new', "'27 season only"]]} />`}
     </div>
 
     ${!me && funds.length > 0 && html`<div class="banner"><span><b>Think you can do better?</b> Get ${money(league.startingCash).replace('.00', '')}, pick your stocks, and join the board.</span><a class="btn" href="#/signup">Join the league</a></div>`}
@@ -221,7 +221,7 @@ export function Dashboard() {
 
     ${funds.length === 0
       ? html`<div class="card empty" style="padding:72px 24px">
-          <strong style="font-size:24px;letter-spacing:-0.02em">${hiding ? 'No new funds yet' : 'No funds yet'}</strong>
+          <strong style="font-size:24px;letter-spacing:-0.02em">${hiding ? "No '27 funds yet" : 'No funds yet'}</strong>
           <p style="max-width:44ch;margin:8px auto 22px">You get ${money(league.startingCash).replace('.00', '')} and every stock on the market. Build a basket, lock it in, and the race starts.</p>
           <a class="btn blue lg" href="#/new">Launch the first fund</a>
         </div>`
