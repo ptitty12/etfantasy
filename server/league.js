@@ -166,7 +166,8 @@ function barTime(ts, spec, gmtoffset, nowSec) {
   let t;
   if (spec.kind === 'intraday') t = ts + spec.step;
   else {
-    const local = ts + gmtoffset;
+    // The feed gives one offset for all of history, so summer bars sit an hour early: nudge them back into their day.
+    const local = ts + gmtoffset + 7200;
     const dayStart = local - (((local % 86400) + 86400) % 86400);
     t = dayStart + (spec.kind === 'week' ? 4 * 86400 : 0) + 16 * 3600 - gmtoffset;
   }
@@ -400,7 +401,7 @@ function worstDrop(values) {
 /**
  * Buy `cash` worth of a basket at its weights on the first day of the period
  * and hold it, next to the benchmark given the same cash on the same day.
- * A basket can only be tested from the day all of its holdings were trading.
+ * Holdings that listed later join on their first day of trading.
  */
 export async function backtest(basket, rangeKey, cash = STARTING_CASH) {
   const spec = BACKTESTS[rangeKey];
@@ -423,38 +424,48 @@ export async function backtest(basket, rangeKey, cash = STARTING_CASH) {
   }
   if (!benchPts.length || !legs.length) throw new HttpError(503, 'Price history is unavailable right now. Try again in a minute.');
 
-  const periodStart = benchPts[0][0];
-  const start = Math.max(periodStart, ...legs.map((l) => l.pts[0][0]));
-  // Holdings that began trading after the period opened, newest first.
-  const lateBy = spec.kind === 'week' ? 8 * 86400 : 4 * 86400;
-  const limitedBy = legs.filter((l) => l.pts[0][0] > periodStart + lateBy).sort((a, b) => b.pts[0][0] - a.pts[0][0]).map((l) => l.symbol);
-
+  const start = benchPts[0][0];
   const advance = (leg, t) => {
     while (leg.i < leg.pts.length && leg.pts[leg.i][0] <= t) leg.last = leg.pts[leg.i++][1];
     return leg.last;
   };
   const benchLeg = { pts: benchPts, i: 0, last: null };
-  const totalWeight = legs.reduce((s, l) => s + l.weight, 0);
-  for (const leg of legs) {
-    leg.entry = advance(leg, start);
-    leg.shares = (cash * leg.weight) / totalWeight / leg.entry;
-  }
   const benchEntry = advance(benchLeg, start);
 
   const times = new Set([start]);
   for (const leg of [...legs, benchLeg]) for (const [t] of leg.pts) if (t > start) times.add(t);
+  // A holding that was not trading yet sits out, its share spread over the ones that were.
+  // The day it lists, the whole basket is rebalanced to the target weights. Before anything
+  // in the basket trades, the money waits as cash.
+  const lateBy = spec.kind === 'week' ? 8 * 86400 : 4 * 86400;
+  const held = [];
+  const joins = [];
   const series = [];
+  let value = cash;
   for (const t of [...times].sort((a, b) => a - b)) {
-    let v = 0;
-    for (const leg of legs) v += leg.shares * advance(leg, t);
-    series.push({ t, v, b: (cash * advance(benchLeg, t)) / benchEntry });
+    for (const leg of legs) advance(leg, t);
+    if (held.length) value = held.reduce((s, leg) => s + leg.shares * leg.last, 0);
+    const arrivals = legs.filter((leg) => leg.entry == null && leg.last != null);
+    if (arrivals.length) {
+      for (const leg of arrivals) {
+        leg.entry = leg.last;
+        leg.joined = t;
+        held.push(leg);
+        if (t > start + lateBy) joins.push({ symbol: leg.symbol, at: Math.round(t) });
+      }
+      const weight = held.reduce((s, leg) => s + leg.weight, 0);
+      for (const leg of held) leg.shares = (value * leg.weight) / weight / leg.last;
+    }
+    series.push({ t, v: value, b: (cash * advance(benchLeg, t)) / benchEntry });
   }
+  const totalWeight = legs.reduce((s, l) => s + l.weight, 0);
 
   const end = series.at(-1);
   const years = (end.t - start) / YEAR_SEC;
   const yearly = (value) => (years >= 1 ? (value / cash) ** (1 / years) - 1 : null);
   return {
     range: rangeKey,
+    weekly: spec.kind === 'week',
     ranges: BACKTEST_RANGES,
     cash,
     benchmark: { symbol: BENCHMARK, name: BENCHMARK_NAME },
@@ -469,10 +480,10 @@ export async function backtest(basket, rangeKey, cash = STARTING_CASH) {
     benchPerYear: yearly(end.b),
     worstDrop: worstDrop(series.map((p) => p.v)),
     benchWorstDrop: worstDrop(series.map((p) => p.b)),
-    limitedBy,
+    joins,
     missing,
     holdings: legs
-      .map((l) => ({ symbol: l.symbol, name: l.name, weight: (l.weight / totalWeight) * 100, then: l.entry, now: l.last, ret: l.last / l.entry - 1, value: round2(l.shares * l.last) }))
+      .map((l) => ({ symbol: l.symbol, name: l.name, weight: (l.weight / totalWeight) * 100, since: l.joined > start + lateBy ? Math.round(l.joined) : null, then: l.entry, now: l.last, ret: l.last / l.entry - 1, value: round2(l.shares * l.last) }))
       .sort((a, b) => b.value - a.value),
     series: tidy(series, 260),
   };

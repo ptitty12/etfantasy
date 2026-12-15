@@ -16,9 +16,11 @@ function Stat({ label, value, tone, note }) {
 function Result({ data, label }) {
   const bench = data.benchmark.name;
   const short = data.series.length < 2;
-  const newest = data.limitedBy[0];
+  const joins = data.joins;
+  // Weekly prices only place a listing within its week, so name the month rather than a day.
+  const listed = (sec) => (data.weekly ? new Date(sec * 1000).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : day(sec));
   if (short) {
-    return html`<div class="empty" style="padding:36px 24px 44px"><strong>Not enough history yet</strong>${newest || 'This basket'} only began trading on ${day(data.start)}, so there is nothing to test before then.</div>`;
+    return html`<div class="empty" style="padding:36px 24px 44px"><strong>Not enough history yet</strong>There are too few prices in this period to draw anything.</div>`;
   }
   return html`
     <div class="bt-stats">
@@ -38,11 +40,11 @@ function Result({ data, label }) {
       <summary>How each holding did over this period</summary>
       <div class="table-scroll">
         <table class="table">
-          <thead><tr><th>Stock</th><th>Weight</th><th>Price then</th><th>Price now</th><th>Return</th><th>Worth now</th></tr></thead>
+          <thead><tr><th>Stock</th><th>Target</th><th>Price then</th><th>Price now</th><th>Return</th><th>Worth now</th></tr></thead>
           <tbody>
             ${data.holdings.map(
               (h) => html`<tr key=${h.symbol}>
-                <td><div class="stock"><b>${h.symbol}</b><span class="n">${h.name}</span></div></td>
+                <td><div class="stock"><b>${h.symbol}</b><span class="n">${h.name}</span>${h.since && html`<span class="tag" title="Not trading at the start of the period. Bought when it listed.">from ${listed(h.since)}</span>`}</div></td>
                 <td>${h.weight.toFixed(1)}%</td>
                 <td class="muted">${price(h.then)}</td>
                 <td>${price(h.now)}</td>
@@ -55,9 +57,10 @@ function Result({ data, label }) {
       </div>
     </details>
     <div class="card-foot">
-      ${newest && html`<p><b>Starts ${day(data.start)}, not the full period.</b> ${newest} was not trading before then, and a basket can only be tested once every holding exists.</p>`}
+      ${joins.length > 0 &&
+      html`<p><b>${joins.length === 1 ? `${joins[0].symbol} was not trading yet on ${day(data.start)}.` : `${joins.length} holdings were not trading yet on ${day(data.start)}.`}</b> Until ${joins.length === 1 ? 'it' : 'each'} listed, its share was spread across the others. When ${joins.length === 1 ? 'it' : 'each'} listed (${joins.map((j) => (joins.length === 1 ? listed(j.at) : `${j.symbol} ${listed(j.at)}`)).join(', ')}) the whole basket was rebalanced to the fund's weights.</p>`}
       ${data.missing.length > 0 && html`<p>No price history for ${data.missing.join(', ')}. Left out, with the rest scaled up to 100%.</p>`}
-      <p>Bought once at these weights and held, never rebalanced. Prices are adjusted for splits; dividends are not counted. A test of the past, not a forecast, and not part of the league standings.</p>
+      <p>${joins.length > 0 ? 'Otherwise held with no rebalancing.' : 'Bought once at these weights and held, never rebalanced.'} Prices are adjusted for splits; dividends are not counted. A test of the past, not a forecast, and not part of the league standings.</p>
     </div>
   `;
 }

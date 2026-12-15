@@ -140,7 +140,7 @@ export function ValueChart({ series, cash, fundLabel, benchLabel, daily, height:
       ${geo.yTicks.map((v) => html`<line x1=${m.left} x2=${m.left + plotW} y1=${geo.y(v)} y2=${geo.y(v)} stroke="var(--grid)" />`)}
       ${geo.yTicks
         .filter((v) => Math.abs(geo.y(v) - baseY) > 15)
-        .map((v) => html`<text x=${width - 4} y=${geo.y(v) + 4} text-anchor="end" font-size="11.5" fill="var(--ink-3)" style="font-variant-numeric:tabular-nums">${money(v).replace(/\.00$/, '')}</text>`)}
+        .map((v) => html`<text x=${width - 4} y=${geo.y(v) + 4} text-anchor="end" font-size="11.5" fill="var(--ink-3)" style="font-variant-numeric:tabular-nums">${money(Math.abs(v) < 1e-6 ? 0 : v).replace(/\.00$/, '')}</text>`)}
       <line x1=${m.left} x2=${m.left + plotW} y1=${baseY} y2=${baseY} stroke="var(--line-strong)" stroke-dasharray="3 4" />
       <text x=${width - 4} y=${baseY + 4} text-anchor="end" font-size="11.5" font-weight="600" fill="var(--ink-2)" style="font-variant-numeric:tabular-nums">${money(cash).replace(/\.00$/, '')}</text>
       ${geo.xTicks.map((t) => html`<text x=${t.x} y=${height - 6} text-anchor=${t.anchor} font-size="11.5" fill="var(--ink-3)">${t.label}</text>`)}
