@@ -35,7 +35,7 @@ function Comments({ fund, comments, league, me, onChange }) {
         const u = userById(league, c.userId);
         return html`<div class="say" key=${c.id}>
           <div class="hd"><${Avatar} user=${u} size=${20} /><b>${u?.displayName || 'Someone'}</b><span>${ago(c.at)}</span>
-            ${me && (c.userId === me.id || me.isAdmin) && html`<button type="button" class="icon-btn" style="margin-left:auto;width:24px;height:24px" aria-label="Delete comment" onClick=${() => remove(c.id)}>${Icon.x(10)}</button>`}
+            ${me && (c.userId === me.id || me.isAdmin) && html`<button type="button" class="icon-btn xs" style="margin-left:auto" aria-label="Delete comment" onClick=${() => remove(c.id)}>${Icon.x(10)}</button>`}
           </div>
           <p>${c.body}</p>
         </div>`;
@@ -101,7 +101,7 @@ export function FundPage({ ticker }) {
   };
 
   return html`<main class="page">
-    <a class="link" href="#/" style="display:inline-flex;align-items:center;gap:4px;margin-bottom:18px;font-size:14px">${Icon.back(12)} League</a>
+    <a class="link back" href="#/">${Icon.back(12)} League</a>
 
     ${canUndo &&
     html`<div class="banner">
@@ -144,7 +144,7 @@ export function FundPage({ ticker }) {
         <div class="card-head"><h2 class="h-card">Holdings</h2><span class="faint" style="font-size:13px">${plural(fund.holdings.length, 'stock')}</span></div>
         <${AllocationBar} segments=${segments} />
         <div class="table-scroll">
-          <table class="table">
+          <table class="table holdings">
             <thead><tr><th>Stock</th><th>Weight</th><th>Bought at</th><th>Price</th><th>Today</th><th>Return</th><th>Gain</th></tr></thead>
             <tbody>
               ${fund.holdings.map(

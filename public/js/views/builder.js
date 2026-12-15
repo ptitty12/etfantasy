@@ -166,7 +166,7 @@ export function Builder() {
         <div class="card-pad" style="padding-bottom:14px">
           <div class="search-box">
             ${Icon.search()}
-            <input class="input" type="search" placeholder=${`Search ${config.symbolCount.toLocaleString()} stocks and funds`} aria-label="Search stocks" autocomplete="off" spellcheck=${false}
+            <input class="input" type="search" placeholder=${`Search ${config.symbolCount.toLocaleString()} stocks and funds`} aria-label="Search stocks" autocomplete="off" autocorrect="off" autocapitalize="none" enterkeyhint="search" spellcheck=${false}
               value=${query} onInput=${(e) => setQuery(e.target.value)} />
           </div>
         </div>
@@ -208,7 +208,7 @@ export function Builder() {
                   <div class="pct-input"><input inputmode="decimal" aria-label=${`Percent in ${i.symbol}`} placeholder="0" value=${i.weight}
                     onInput=${(e) => setWeight(i.symbol, e.target.value.replace(/[^0-9.,]/g, ''))} /></div>
                   <div class="amt">${money((cash * toNum(i.weight)) / 100)}</div>
-                  <button type="button" class="icon-btn" style="width:28px;height:28px" aria-label=${`Remove ${i.symbol}`} onClick=${() => toggle(i)}>${Icon.x(11)}</button>
+                  <button type="button" class="icon-btn sm" aria-label=${`Remove ${i.symbol}`} onClick=${() => toggle(i)}>${Icon.x(11)}</button>
                 </div>`,
               )}
             </div>`}

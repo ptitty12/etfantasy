@@ -39,6 +39,19 @@ function UserMenu({ user }) {
   </div>`;
 }
 
+/** Phones get the main destinations at thumb height. Hidden on wider screens. */
+function TabBar({ user, path }) {
+  const tabs = [
+    ['#/', 'League', Icon.league, path === '/' || path.startsWith('/f/') || (path.startsWith('/u/') && path !== `/u/${user?.username}`)],
+    user && [`#/u/${user.username}`, 'My funds', Icon.person, path === `/u/${user.username}`],
+    ['#/new', 'New fund', Icon.newFund, path === '/new'],
+    ['#/rules', 'Rules', Icon.rules, path === '/rules'],
+  ].filter(Boolean);
+  return html`<nav class="tabbar" aria-label="Main">
+    ${tabs.map(([href, label, icon, on]) => html`<a class=${on ? 'tab on' : 'tab'} href=${href} aria-current=${on ? 'page' : undefined} key=${href}>${icon(24)}<span>${label}</span></a>`)}
+  </nav>`;
+}
+
 function Nav({ user, path }) {
   const on = (test) => (test ? 'nav-link on' : 'nav-link');
   if (!user) {
@@ -51,10 +64,11 @@ function Nav({ user, path }) {
         </nav>
         <div class="nav-right">
           <a class="btn ghost" href="#/login">Sign in</a>
-          <a class="btn blue" href="#/new">${Icon.plus(12)}<span class="new-label">New fund</span></a>
+          <a class="btn blue new-btn" href="#/new">${Icon.plus(12)}<span class="new-label">New fund</span></a>
         </div>
       </div>
-    </header>`;
+    </header>
+    <${TabBar} user=${user} path=${path} />`;
   }
   return html`<header class="nav">
     <div class="nav-in">
@@ -65,11 +79,12 @@ function Nav({ user, path }) {
         <a class=${on(path === '/rules')} href="#/rules">Rules</a>
       </nav>
       <div class="nav-right">
-        <a class="btn blue" href="#/new">${Icon.plus(12)}<span class="new-label">New fund</span></a>
+        <a class="btn blue new-btn" href="#/new">${Icon.plus(12)}<span class="new-label">New fund</span></a>
         <${UserMenu} user=${user} />
       </div>
     </div>
-  </header>`;
+  </header>
+  <${TabBar} user=${user} path=${path} />`;
 }
 
 function Toasts({ toasts }) {

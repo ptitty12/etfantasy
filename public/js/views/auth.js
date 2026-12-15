@@ -81,7 +81,7 @@ export function AuthScreen({ path, config }) {
     <h1>${copy.title}</h1>
     <p class="lede">${copy.lede}</p>
     <form class="card form" onSubmit=${submit}>
-      ${mode !== 'token' && html`<${Field} label="Username" name="username" autocomplete="username" autocapitalize="none" spellcheck=${false} required value=${f.username} onInput=${set('username')} />`}
+      ${mode !== 'token' && html`<${Field} label="Username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck=${false} required value=${f.username} onInput=${set('username')} />`}
       ${mode === 'signup' && html`<${Field} label="Display name" name="displayName" placeholder="Shown on the leaderboard" maxlength="30" value=${f.displayName} onInput=${set('displayName')} />`}
       ${(mode === 'login' || mode === 'signup') &&
       html`<${Field} label="Password" type="password" name="password" autocomplete=${mode === 'login' ? 'current-password' : 'new-password'} required minlength=${mode === 'signup' ? 6 : undefined}

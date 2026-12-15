@@ -17,6 +17,11 @@ export const Icon = {
   search: (s = 17) => html`<svg width=${s} height=${s} viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.8" cy="7.8" r="5.3" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="M12 12l4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>`,
   back: (s = 14) => html`<svg width=${s} height=${s} viewBox="0 0 14 14" aria-hidden="true"><path d="M8.5 2.5L4 7l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>`,
   up: (s = 9) => html`<svg width=${s} height=${s} viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5l4 6.5H1z" fill="currentColor" /></svg>`,
+  // Tab bar marks, drawn on a 24-unit grid.
+  league: (s = 24) => html`<svg width=${s} height=${s} viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 19.5v-6M12 19.5v-15M18.5 19.5V10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>`,
+  person: (s = 24) => html`<svg width=${s} height=${s} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.7" fill="none" stroke="currentColor" stroke-width="2" /><path d="M4.8 20c.6-3.7 3.5-5.8 7.2-5.8s6.6 2.1 7.2 5.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>`,
+  newFund: (s = 24) => html`<svg width=${s} height=${s} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 8.2v7.6M8.2 12h7.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>`,
+  rules: (s = 24) => html`<svg width=${s} height=${s} viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.6" width="14" height="16.8" rx="3" fill="none" stroke="currentColor" stroke-width="2" /><path d="M8.8 8.6h6.4M8.8 12h6.4M8.8 15.4h3.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>`,
   down: (s = 9) => html`<svg width=${s} height=${s} viewBox="0 0 10 10" aria-hidden="true"><path d="M5 8.5L1 2h8z" fill="currentColor" /></svg>`,
 };
 

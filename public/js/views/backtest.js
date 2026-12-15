@@ -31,7 +31,7 @@ function Result({ data, label }) {
         : html`<${Stat} label=${`Against the ${bench}`} value=${pct(data.ret - data.benchRet)} tone=${dir(data.ret - data.benchRet)} note=${data.ret >= data.benchRet ? 'Ahead' : 'Behind'} />`}
       <${Stat} label="Worst drop" value=${pct(data.worstDrop)} tone=${dir(data.worstDrop)} note=${`${bench} ${pct(data.benchWorstDrop)}`} />
     </div>
-    <div class="legend" style="padding:0 24px 4px">
+    <div class="legend bt-legend">
       <span><i style=${`border-color:${data.ret < -0.00005 ? 'var(--down-mark)' : data.ret > 0.00005 ? 'var(--up-mark)' : 'var(--ink-3)'}`}></i>${label}, bought ${day(data.start)}</span>
       <span><i class="dash" style="border-color:var(--bench)"></i>${bench}, same ${cashLabel(data.cash)} on the same day</span>
     </div>
@@ -39,7 +39,7 @@ function Result({ data, label }) {
     <details class="bt-more">
       <summary>How each holding did over this period</summary>
       <div class="table-scroll">
-        <table class="table">
+        <table class="table bt-table">
           <thead><tr><th>Stock</th><th>Target</th><th>Price then</th><th>Price now</th><th>Return</th><th>Worth now</th></tr></thead>
           <tbody>
             ${data.holdings.map(

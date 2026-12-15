@@ -10,6 +10,7 @@ A fantasy league for stock pickers. Everyone gets $1,000 per fund, splits it acr
 - **Compete.** Funds rank by return since launch. Because funds start on different days, each is also measured against the S&P 500 (SPY) over the same days.
 - Each person can run up to 3 funds.
 - **Every fund has a backtest.** Its fund page shows what the same mix would be worth if it had been bought 6 months to 10 years ago, next to the S&P 500. The builder can run the same test on a basket before it is launched. A stock that was not trading yet at the start of the period sits out, its share spread over the others, and the basket is rebalanced to its weights the day that stock lists. It is a what-if only and never touches the standings.
+- **Works like an app on a phone.** On an iPhone, open the site in Safari, tap Share, then Add to Home Screen. It opens full screen with a tab bar at the bottom.
 - **Anyone with the link can watch.** The league, fund pages and manager pages are public. An account is only needed to launch a fund or comment.
 
 ## Run it on your computer

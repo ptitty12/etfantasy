@@ -130,7 +130,7 @@ export function ValueChart({ series, cash, fundLabel, benchLabel, daily, height:
     </div>`}
     <svg class="chart-svg" width=${width} height=${height} viewBox=${`0 0 ${width} ${height}`} role="img"
       aria-label=${`${fundLabel} value over time compared with ${benchLabel}. Now ${money(lastPt.v)}.`}
-      onPointerMove=${onMove} onPointerDown=${onMove} onPointerLeave=${() => setHover(null)}>
+      onPointerMove=${onMove} onPointerDown=${onMove} onPointerLeave=${() => setHover(null)} onPointerCancel=${() => setHover(null)}>
       <defs>
         <linearGradient id=${gid} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color=${color} stop-opacity="0.2" />
