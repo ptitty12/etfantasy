@@ -478,7 +478,9 @@ test('season start: warm-up funds restart at $1,000 on the last price before the
   near((await anon.get('/api/funds/BTE')).data.fund.value, warmUp.value);
 
   // It begins. One fund was launched a moment after it did, so it is already a season fund.
+  // Every other fund in this file was launched well before it, whatever the speed of the machine.
   const startsAt = Date.now() - 1000;
+  q('UPDATE funds SET created_at = MIN(created_at, ?) WHERE legacy = 0').run(startsAt - 60_000);
   q('UPDATE funds SET created_at = ? WHERE ticker = ?').run(startsAt + 500, 'WIND');
   const lateLaunch = holdings('WIND');
   const due = pendingResets(startsAt).map((f) => f.ticker);
