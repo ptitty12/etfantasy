@@ -24,5 +24,12 @@ export const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || '').trim().toLowerC
 export const BENCHMARK = 'SPY';
 export const BENCHMARK_NAME = 'S&P 500';
 
+/**
+ * The day the season starts (midnight in New York). Until then the site tells everyone that
+ * funds begin the season with that day's cost basis; from that day on the notices disappear.
+ */
+const seasonDay = /^\d{4}-\d{2}-\d{2}$/.test((process.env.SEASON_START || '').trim()) ? process.env.SEASON_START.trim() : '2027-01-01';
+export const SEASON = { year: Number(seasonDay.slice(0, 4)), startsAt: Date.parse(`${seasonDay}T00:00:00-05:00`) };
+
 export const SESSION_DAYS = 365;
 export const RESET_LINK_HOURS = 48;

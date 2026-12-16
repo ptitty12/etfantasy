@@ -1,7 +1,7 @@
 import http from 'node:http';
 import * as auth from './auth.js';
 import { startBackups } from './backup.js';
-import { INVITE_CODE, MAX_FUNDS_PER_USER, MAX_HOLDINGS, PORT, PUBLIC_DIR, STARTING_CASH } from './config.js';
+import { INVITE_CODE, MAX_FUNDS_PER_USER, MAX_HOLDINGS, PORT, PUBLIC_DIR, SEASON, STARTING_CASH } from './config.js';
 import { db, q } from './db.js';
 import { createHandler, route } from './http.js';
 import * as league from './league.js';
@@ -23,6 +23,7 @@ route('GET', '/api/config', ({ req }) => ({
   inviteRequired: !!INVITE_CODE,
   commissioner: auth.commissioner(),
   startingCash: STARTING_CASH,
+  season: SEASON,
   maxFunds: MAX_FUNDS_PER_USER,
   maxHoldings: MAX_HOLDINGS,
   symbolCount: symbolCount(),

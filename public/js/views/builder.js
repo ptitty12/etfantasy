@@ -2,7 +2,7 @@
 import { html, useEffect, useMemo, useRef, useState } from '../../vendor/preact-htm.js';
 import { Sparkline } from '../charts.js';
 import { money, plural, price } from '../format.js';
-import { api, go, refreshLeague, toast, useAppState } from '../store.js';
+import { api, go, refreshLeague, toast, upcomingSeason, useAppState } from '../store.js';
 import { Delta, FundBadge, Icon, Modal } from '../ui.js';
 import { celebrate } from '../motion.js';
 import { Backtest } from './backtest.js';
@@ -127,6 +127,7 @@ export function Builder() {
     : !full ? (left > 0 ? `Allocate the remaining ${trim2(left)}%.` : `You are over by ${trim2(-left)}%.`)
     : null;
 
+  const season = upcomingSeason();
   const launching = useRef(false); // set at once, so a double tap is one launch
   const launch = async () => {
     if (launching.current) return;
@@ -165,6 +166,7 @@ export function Builder() {
         <div class="eyebrow" style="margin-bottom:8px">New fund${league ? ` · ${mineCount + 1} of ${config.maxFunds}` : ''}</div>
         <h1 class="h-page">Build your fund</h1>
         <p class="sub">Split ${money(cash).replace('.00', '')} across any stocks you like. Prices lock the moment you launch.</p>
+        ${season && html`<p class="season-note"><b>${season.year} season:</b> every fund starts the season with a ${season.day} cost basis. Launch now and your picks and weights carry over; what counts is how they do from ${season.day}.</p>`}
       </div>
     </div>
 
@@ -252,7 +254,7 @@ export function Builder() {
           (i) => html`<div class="kv" key=${i.symbol}><span><b style="color:var(--ink)">${i.symbol}</b> ${trim2(toNum(i.weight))}%</span><span>${money((cash * toNum(i.weight)) / 100)}</span></div>`,
         )}
       </div>
-      <p class="form-note" style="margin-top:16px">Launching buys every stock at its current price. You have ${Math.round((league?.undoWindowMs ?? 1_800_000) / 60_000)} minutes to undo. After that the fund is locked: no edits, no take-backs.</p>
+      <p class="form-note" style="margin-top:16px">Launching buys every stock at its current price. You have ${Math.round((league?.undoWindowMs ?? 1_800_000) / 60_000)} minutes to undo. After that the fund is locked: no edits, no take-backs.${season ? ` For the ${season.year} season, its cost basis resets on ${season.day}.` : ''}</p>
       ${error && html`<p class="form-error" role="alert" style="margin-top:10px">${error}</p>`}
       <div class="actions">
         <button type="button" class="btn ghost" disabled=${busy} onClick=${() => setReview(false)}>Keep editing</button>

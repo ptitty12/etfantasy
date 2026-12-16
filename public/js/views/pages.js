@@ -2,7 +2,7 @@
 import { html, useState } from '../../vendor/preact-htm.js';
 import { Sparkline } from '../charts.js';
 import { age, dateLong, dir, money, pct, plural } from '../format.js';
-import { api, getTheme, ranked, refreshLeague, setTheme, setUser, toast, useAppState } from '../store.js';
+import { api, getTheme, ranked, refreshLeague, setTheme, setUser, toast, upcomingSeason, useAppState } from '../store.js';
 import { Avatar, Delta, FundBadge, LeagueDown, Loading, Modal, Seg } from '../ui.js';
 
 // ---------------------------------------------------------------------------
@@ -180,6 +180,7 @@ export function RulesPage() {
   const { config, league } = useAppState();
   const cash = money(config.startingCash).replace('.00', '');
   const undo = Math.round((league?.undoWindowMs ?? 1_800_000) / 60_000);
+  const season = upcomingSeason();
   const steps = [
     ['Build a basket', `Every fund starts with ${cash}. Split it across up to ${config.maxHoldings} stocks or funds from the ${config.symbolCount.toLocaleString()} listed on US exchanges, in any proportions.`],
     ['Launch it', 'The moment you launch, every stock is bought at its current price. That is day one. If the market is closed, you get the last traded price.'],
@@ -189,6 +190,7 @@ export function RulesPage() {
   ];
   return html`<main class="page narrow">
     <div class="page-head"><div><h1 class="h-page">How it works</h1><p class="sub">Five rules. That is the whole game.</p></div></div>
+    ${season && html`<div class="banner"><span><b>The ${season.year} season starts ${season.day}.</b> All current and new funds begin it at ${cash} with a ${season.day} cost basis: same picks, same weights, priced fresh that day. Anything before then is a warm-up.</span></div>`}
     <section class="card"><div class="steps">${steps.map(([t, d]) => html`<div class="step"><div><b>${t}</b><span>${d}</span></div></div>`)}</div></section>
     <p class="faint" style="font-size:13px;margin-top:18px;padding:0 4px">Prices come from a free market data feed and can lag by a few minutes. Dividends are not counted. This is a game with pretend money, not investment advice.</p>
   </main>`;

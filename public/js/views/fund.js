@@ -2,7 +2,7 @@
 import { html, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
 import { AllocationBar, allocationSegments, ValueChart } from '../charts.js';
 import { ago, clock, dateLong, dir, money, pct, plural, price, signedMoney } from '../format.js';
-import { api, go, ranked, refreshLeague, toast, useAppState, userById } from '../store.js';
+import { api, go, ranked, refreshLeague, toast, upcomingSeason, useAppState, userById } from '../store.js';
 import { Avatar, Delta, FundBadge, Icon, LeagueDown, Loading, Modal } from '../ui.js';
 import { Rolling, Tick } from '../motion.js';
 import { Backtest } from './backtest.js';
@@ -103,6 +103,7 @@ export function FundPage({ ticker }) {
   const segments = allocationSegments(fund.holdings, fund.value);
   const byRet = [...fund.holdings].sort((a, b) => b.ret - a.ret);
   const benchName = data.benchmark.name;
+  const season = upcomingSeason();
 
   // The phone's own share sheet where there is one; otherwise copy the link.
   const share = async () => {
@@ -162,6 +163,7 @@ export function FundPage({ ticker }) {
           <span><${Delta} value=${fund.dayPct} /><span class="lbl">today</span></span>
           <span><b class=${`num ${dir(fund.alpha)}`}>${pct(fund.alpha)}</b><span class="lbl">vs ${benchName}</span></span>
         </div>
+        ${season && !fund.legacy && html`<p class="season-note"><b>Warm-up.</b> This fund starts the ${season.year} season on ${season.day} at ${money(fund.startingCash).replace('.00', '')}, with that day's prices as its cost basis.</p>`}
         <div class="legend" style="margin-top:20px">
           <span><i style=${`border-color:${fund.ret < -0.00005 ? 'var(--down-mark)' : fund.ret > 0.00005 ? 'var(--up-mark)' : 'var(--ink-3)'}`}></i>${fund.ticker}</span>
           <span><i class="dash" style="border-color:var(--bench)"></i>${benchName}, same ${money(fund.startingCash).replace('.00', '')} on the same day</span>

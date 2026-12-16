@@ -1,5 +1,6 @@
 import { Component, html, render, useEffect, useRef, useState } from '../vendor/preact-htm.js';
-import { api, getTheme, go, loadConfig, safeDecode, setTheme, setUser, startLeaguePolling, stopLeaguePolling, useAppState, useRoute } from './store.js';
+import { money } from './format.js';
+import { api, dismissSeasonNote, getTheme, go, loadConfig, safeDecode, seasonNoteDismissed, setTheme, setUser, startLeaguePolling, stopLeaguePolling, upcomingSeason, useAppState, useRoute } from './store.js';
 import { Avatar, Icon, Logo } from './ui.js';
 import { AuthScreen } from './views/auth.js';
 import { Builder } from './views/builder.js';
@@ -114,6 +115,16 @@ function titleFor(path) {
   return page ? `${page} · ETFantasy` : 'ETFantasy';
 }
 
+/** One line for every visitor until the season starts: what happens to funds on day one. */
+function SeasonRibbon({ cash }) {
+  const season = upcomingSeason();
+  if (!season || seasonNoteDismissed(season.year)) return null;
+  return html`<aside class="ribbon" aria-label=${`${season.year} season`}>
+    <p><b>The ${season.year} season starts ${season.day}.</b> All current and new funds begin it at ${cash} with a ${season.day} cost basis. <a href="#/rules">How it works</a></p>
+    <button type="button" aria-label="Dismiss" onClick=${() => dismissSeasonNote(season.year)}>${Icon.x(10)}</button>
+  </aside>`;
+}
+
 function Footer() {
   return html`<footer class="foot">ETFantasy is a game played with pretend money. Prices can lag by a few minutes. Nothing here is investment advice.</footer>`;
 }
@@ -157,7 +168,7 @@ function App() {
   else if (path === '/rules') view = html`<${RulesPage} />`;
   else view = html`<main class="page narrow"><div class="card empty"><strong>Nothing here</strong>That page does not exist. <a class="link" href="#/">Back to the league</a></div></main>`;
 
-  return html`<${Nav} user=${app.user} path=${path} /><${Guard} key=${path}>${view}<//><${Footer} /><${Toasts} toasts=${app.toasts} />`;
+  return html`<${Nav} user=${app.user} path=${path} /><${SeasonRibbon} cash=${money(app.config.startingCash).replace('.00', '')} /><${Guard} key=${path}>${view}<//><${Footer} /><${Toasts} toasts=${app.toasts} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

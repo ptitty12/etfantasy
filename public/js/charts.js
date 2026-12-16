@@ -59,7 +59,10 @@ function xTicks(series, daily, x, right) {
   return ticks
     .filter((t) => !seen.has(t.i) && seen.add(t.i))
     .map((t, k, all) => ({ ...t, x: x(t.i), anchor: t.anchor || (k === 0 ? 'start' : k === all.length - 1 ? 'end' : 'middle') }))
-    .filter((t) => t.anchor !== 'start' || t.x < right - 44);
+    .filter((t) => t.anchor !== 'start' || t.x < right - 44)
+    // A day with a single point (a fund listed after the close) sits right against the next
+    // day's label. When two would collide, keep the later one: that is where the line is.
+    .filter((t, k, all) => k === all.length - 1 || all[k + 1].x - t.x >= 52);
 }
 
 /**

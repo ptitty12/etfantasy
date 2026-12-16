@@ -55,6 +55,7 @@ Runs the whole app against a throwaway database and a pretend price feed, so it 
 | `STARTING_CASH` | `1000` | Cash each fund starts with. |
 | `MAX_FUNDS_PER_USER` | `3` | Funds one person may run. |
 | `UNDO_WINDOW_MINUTES` | `30` | How long a launch can be undone. |
+| `SEASON_START` | `2027-01-01` | First day of the season. Until then every page carries a notice that funds begin the season with that day's cost basis; from that day on the notices disappear. |
 | `PORT` | `3000` | Port the server listens on. |
 | `DATA_DIR` | `/data` in Docker | Folder for the database. |
 | `BACKUPS_TO_KEEP` | `14` | How many daily database copies to keep. |

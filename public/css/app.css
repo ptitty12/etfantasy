@@ -433,6 +433,18 @@ a, button, summary, input { touch-action: manipulation; }
   .chart-pulse { display: none; }
 }
 
+/* ---------- Season notice ---------- */
+.ribbon { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 9px max(16px, env(safe-area-inset-right)) 9px max(16px, env(safe-area-inset-left)); background: var(--ink); color: var(--bg); font-size: 13.5px; line-height: 1.4; animation: fade-in 0.4s ease backwards; }
+.ribbon p { text-align: center; text-wrap: balance; }
+.ribbon b { font-weight: 600; }
+.ribbon a { color: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; opacity: 0.85; }
+.ribbon a:hover { opacity: 1; }
+.ribbon button { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; color: inherit; opacity: 0.65; }
+.ribbon button:hover { opacity: 1; background: color-mix(in srgb, currentColor 18%, transparent); }
+.season-note { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--ink-2); font-size: 13.5px; line-height: 1.45; max-width: 68ch; }
+.season-note b { color: var(--ink); font-weight: 600; }
+@media (pointer: coarse) { .ribbon button { width: 32px; height: 32px; margin: -4px; } }
+
 /* ---------- Motion ----------
    Short, quiet and purposeful: things arrive, numbers tick, the chosen option slides.
    All of it is switched off below for anyone who asks their device for reduced motion. */

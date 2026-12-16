@@ -65,6 +65,10 @@ test('visitors can watch but not touch', async () => {
   assert.equal((await anon.get('/api/funds/SIMON')).status, 200);
   assert.equal((await anon.get('/api/funds/SPY/backtest?range=1y')).status, 200);
   assert.equal((await anon.get('/api/config')).data.user, null);
+  // The season start is what the site's notices are built from.
+  const { season } = (await anon.get('/api/config')).data;
+  assert.equal(season.year, 2027);
+  assert.equal(new Date(season.startsAt).toISOString(), '2027-01-01T05:00:00.000Z', 'midnight in New York');
 
   assert.equal((await anon.get('/api/symbols/search?q=apple')).status, 401);
   assert.equal((await anon.post('/api/funds', { name: 'Nope', ticker: 'NOPE', holdings: basket(['AAPL', 100]) })).status, 401);

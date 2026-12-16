@@ -112,6 +112,22 @@ export function setShowLegacy(show) {
   emit();
 }
 
+// --- The season ahead ---
+/** Before the season starts: { year, day: 'January 1' }. Once it has started: null, and every notice about it goes away. */
+export function upcomingSeason() {
+  const season = state.config?.season;
+  if (!season?.startsAt || Date.now() >= season.startsAt) return null;
+  return { year: season.year, day: new Date(season.startsAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'America/New_York' }) };
+}
+/** Hide the site-wide season notice on this device. */
+export function dismissSeasonNote(year) {
+  try {
+    localStorage.setItem('etf-season-note', String(year));
+  } catch {}
+  emit();
+}
+export const seasonNoteDismissed = (year) => saved('etf-season-note') === String(year);
+
 // --- Theme ---
 export function getTheme() {
   try {
