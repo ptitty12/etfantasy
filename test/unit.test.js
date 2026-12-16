@@ -83,6 +83,7 @@ test('money and percentages read the way people expect', () => {
   assert.equal(dir(-0.01), 'down');
   assert.equal(dir(0), 'flat');
   assert.equal(dir(0.00001), 'flat');
+  assert.equal(format.dateLong(Date.parse('2027-01-01T05:00:00Z')), 'January 1, 2027', 'midnight in New York is January 1 wherever you are');
   assert.equal(plural(1, 'fund'), '1 fund');
   assert.equal(plural(3, 'fund'), '3 funds');
   assert.equal(plural(2, 'match', 'matches'), '2 matches');

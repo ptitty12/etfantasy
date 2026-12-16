@@ -9,6 +9,7 @@ import { installFakeFeed } from './fake-feed.js';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'etfantasy-test-'));
 process.env.DATA_DIR = dir;
 process.env.PORT = '0';
+process.env.SEASON_START = '2099-01-01'; // far off: the tests start the season themselves
 delete process.env.INVITE_CODE;
 delete process.env.ADMIN_USERNAME;
 installFakeFeed();

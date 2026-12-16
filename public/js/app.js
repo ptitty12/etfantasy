@@ -1,6 +1,6 @@
 import { Component, html, render, useEffect, useRef, useState } from '../vendor/preact-htm.js';
 import { money } from './format.js';
-import { api, dismissSeasonNote, getTheme, go, loadConfig, safeDecode, seasonNoteDismissed, setTheme, setUser, startLeaguePolling, stopLeaguePolling, upcomingSeason, useAppState, useRoute } from './store.js';
+import { api, currentSeason, dismissSeasonNote, getTheme, go, loadConfig, safeDecode, seasonNoteDismissed, setTheme, setUser, startLeaguePolling, stopLeaguePolling, upcomingSeason, useAppState, useRoute } from './store.js';
 import { Avatar, Icon, Logo } from './ui.js';
 import { AuthScreen } from './views/auth.js';
 import { Builder } from './views/builder.js';
@@ -116,7 +116,17 @@ function titleFor(path) {
 }
 
 /** One line for every visitor until the season starts: what happens to funds on day one. */
-function SeasonRibbon({ cash }) {
+function SeasonRibbon({ cash, pending }) {
+  const live = currentSeason();
+  // For the first days of the season: say that it has begun and what happened to the funds.
+  if (live) {
+    const key = `${live.year}-live`;
+    if (!live.fresh || seasonNoteDismissed(key)) return null;
+    return html`<aside class="ribbon" aria-label=${`${live.year} season`}>
+      <p><b>The ${live.year} season is under way.</b> ${pending ? `Funds launched before ${live.day} are being restarted at ${cash}.` : `Every fund launched before ${live.day} restarted at ${cash}, priced at the ${live.eve} close.`} <a href="#/rules">How it works</a></p>
+      <button type="button" aria-label="Dismiss" onClick=${() => dismissSeasonNote(key)}>${Icon.x(10)}</button>
+    </aside>`;
+  }
   const season = upcomingSeason();
   if (!season || seasonNoteDismissed(season.year)) return null;
   return html`<aside class="ribbon" aria-label=${`${season.year} season`}>
@@ -168,7 +178,7 @@ function App() {
   else if (path === '/rules') view = html`<${RulesPage} />`;
   else view = html`<main class="page narrow"><div class="card empty"><strong>Nothing here</strong>That page does not exist. <a class="link" href="#/">Back to the league</a></div></main>`;
 
-  return html`<${Nav} user=${app.user} path=${path} /><${SeasonRibbon} cash=${money(app.config.startingCash).replace('.00', '')} /><${Guard} key=${path}>${view}<//><${Footer} /><${Toasts} toasts=${app.toasts} />`;
+  return html`<${Nav} user=${app.user} path=${path} /><${SeasonRibbon} cash=${money(app.config.startingCash).replace('.00', '')} pending=${app.league?.seasonPending > 0} /><${Guard} key=${path}>${view}<//><${Footer} /><${Toasts} toasts=${app.toasts} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

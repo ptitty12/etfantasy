@@ -2,7 +2,7 @@
 import { html, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
 import { AllocationBar, allocationSegments, ValueChart } from '../charts.js';
 import { ago, clock, dateLong, dir, money, pct, plural, price, signedMoney } from '../format.js';
-import { api, go, ranked, refreshLeague, toast, upcomingSeason, useAppState, userById } from '../store.js';
+import { api, currentSeason, go, ranked, refreshLeague, toast, upcomingSeason, useAppState, userById } from '../store.js';
 import { Avatar, Delta, FundBadge, Icon, LeagueDown, Loading, Modal } from '../ui.js';
 import { Rolling, Tick } from '../motion.js';
 import { Backtest } from './backtest.js';
@@ -104,6 +104,11 @@ export function FundPage({ ticker }) {
   const byRet = [...fund.holdings].sort((a, b) => b.ret - a.ret);
   const benchName = data.benchmark.name;
   const season = upcomingSeason();
+  const live = currentSeason();
+  // A warm-up fund that was restarted when the season began dates from that exact moment.
+  const restarted = live && fund.season === live.year && fund.createdAt === live.startsAt;
+  // One that is still waiting for its restart (the season has begun, prices were not ready).
+  const awaiting = live && !fund.legacy && fund.season == null && fund.createdAt < live.startsAt;
 
   // The phone's own share sheet where there is one; otherwise copy the link.
   const share = async () => {
@@ -164,6 +169,8 @@ export function FundPage({ ticker }) {
           <span><b class=${`num ${dir(fund.alpha)}`}>${pct(fund.alpha)}</b><span class="lbl">vs ${benchName}</span></span>
         </div>
         ${season && !fund.legacy && html`<p class="season-note"><b>Warm-up.</b> This fund starts the ${season.year} season on ${season.day} at ${money(fund.startingCash).replace('.00', '')}, with that day's prices as its cost basis.</p>`}
+        ${restarted && html`<p class="season-note"><b>${live.year} season.</b> This fund was launched before the season and restarted on ${live.day} at ${money(fund.startingCash).replace('.00', '')}: same picks, same weights, priced at the ${live.eve} close. Earlier results are not counted.</p>`}
+        ${awaiting && html`<p class="season-note"><b>Restart pending.</b> This fund will restart at ${money(fund.startingCash).replace('.00', '')} at the ${live.eve} close as soon as prices are available. Until then it shows its warm-up numbers.</p>`}
         <div class="legend" style="margin-top:20px">
           <span><i style=${`border-color:${fund.ret < -0.00005 ? 'var(--down-mark)' : fund.ret > 0.00005 ? 'var(--up-mark)' : 'var(--ink-3)'}`}></i>${fund.ticker}</span>
           <span><i class="dash" style="border-color:var(--bench)"></i>${benchName}, same ${money(fund.startingCash).replace('.00', '')} on the same day</span>

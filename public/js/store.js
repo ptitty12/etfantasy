@@ -119,6 +119,22 @@ export function upcomingSeason() {
   if (!season?.startsAt || Date.now() >= season.startsAt) return null;
   return { year: season.year, day: new Date(season.startsAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'America/New_York' }) };
 }
+const seasonDay = (ms, opts) => new Date(ms).toLocaleDateString('en-US', { ...opts, timeZone: 'America/New_York' });
+/**
+ * Once the season has begun: { year, day: 'January 1', eve: 'December 31', fresh }, where
+ * fresh means it began within the last ten days. Before that: null.
+ */
+export function currentSeason() {
+  const season = state.config?.season;
+  if (!season?.startsAt || Date.now() < season.startsAt) return null;
+  return {
+    year: season.year,
+    startsAt: season.startsAt,
+    day: seasonDay(season.startsAt, { month: 'long', day: 'numeric' }),
+    eve: seasonDay(season.startsAt - 3600_000, { month: 'long', day: 'numeric' }),
+    fresh: Date.now() - season.startsAt < 10 * 86400_000,
+  };
+}
 /** Hide the site-wide season notice on this device. */
 export function dismissSeasonNote(year) {
   try {

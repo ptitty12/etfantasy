@@ -6,6 +6,7 @@ import { db, q } from './db.js';
 import { createHandler, route } from './http.js';
 import * as league from './league.js';
 import { importLegacyFunds } from './legacy.js';
+import { applySeasonReset } from './season.js';
 import { getQuotes, marketClock } from './market.js';
 import { getSymbol, initSymbols, popularSymbols, searchSymbols, symbolCount } from './symbols.js';
 
@@ -104,6 +105,12 @@ setInterval(() => {
   if (open && !wasOpen) setTimeout(checkSplits, 60_000).unref();
   wasOpen = open;
 }, 60_000).unref();
+
+// The season start: restart warm-up funds the moment it arrives. Checked every minute, so it
+// also catches up after downtime, or after the price feed was unreachable at midnight.
+const checkSeason = () => applySeasonReset().catch((err) => console.warn('[season] reset failed:', err.message));
+setTimeout(checkSeason, 3_000).unref();
+setInterval(checkSeason, 60_000).unref();
 
 startBackups();
 

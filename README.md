@@ -55,7 +55,7 @@ Runs the whole app against a throwaway database and a pretend price feed, so it 
 | `STARTING_CASH` | `1000` | Cash each fund starts with. |
 | `MAX_FUNDS_PER_USER` | `3` | Funds one person may run. |
 | `UNDO_WINDOW_MINUTES` | `30` | How long a launch can be undone. |
-| `SEASON_START` | `2027-01-01` | First day of the season. Until then every page carries a notice that funds begin the season with that day's cost basis; from that day on the notices disappear. |
+| `SEASON_START` | `2027-01-01` | First day of the season (midnight, New York). See "The season start" below. |
 | `PORT` | `3000` | Port the server listens on. |
 | `DATA_DIR` | `/data` in Docker | Folder for the database. |
 | `BACKUPS_TO_KEEP` | `14` | How many daily database copies to keep. |
@@ -76,6 +76,18 @@ The app saves a dated copy once a day to `/data/backups/etfantasy-YYYY-MM-DD.db`
 - If the price feed is down, the board keeps showing the last known prices with a notice, and launches are paused until live prices are back, so nobody locks in a stale price.
 - `/api/health` answers only while the database does; Docker uses it to restart a stuck container.
 - On a redeploy the app finishes requests in flight and closes the database before exiting.
+
+## The season start
+
+Funds launched before `SEASON_START` are a warm-up, and every page says so until that day.
+
+When the season begins, each warm-up fund is restarted automatically: back to its starting cash, with the same picks and the same dollars in each, bought at the last price before the season. For a January 1 start that is the December 31 close, and so is its S&P 500 comparison. The fund then dates from the season start, and its warm-up results no longer count. What it looked like before is kept in the `season_resets` table.
+
+- The 2025 funds are never touched.
+- A fund launched after the season has begun keeps its own launch prices, as always.
+- The server checks every minute, so if it or the price feed is down at midnight, the restart happens as soon as both are back, still at the December 31 close.
+- A fund holding something that cannot be priced is left as it is and tried again; the log names it.
+- It happens once per fund. Changing `SEASON_START` later does not restart funds a second time.
 
 ## Carried-over 2025 picks
 

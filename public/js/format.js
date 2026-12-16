@@ -37,7 +37,9 @@ export function age(ms) {
   return `${(days / 365).toFixed(1)} years`;
 }
 
-export const dateLong = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+// Calendar dates follow the market's clock (New York), so a fund that starts the season at
+// midnight there reads January 1 for everyone, not December 31 further west.
+export const dateLong = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
 export const dateTime = (ms) => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const clock = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

@@ -26,7 +26,8 @@ export const BENCHMARK_NAME = 'S&P 500';
 
 /**
  * The day the season starts (midnight in New York). Until then the site tells everyone that
- * funds begin the season with that day's cost basis; from that day on the notices disappear.
+ * funds begin the season with that day's cost basis. When it arrives, every fund launched
+ * before it is restarted at the last close before the season (see season.js).
  */
 const seasonDay = /^\d{4}-\d{2}-\d{2}$/.test((process.env.SEASON_START || '').trim()) ? process.env.SEASON_START.trim() : '2027-01-01';
 export const SEASON = { year: Number(seasonDay.slice(0, 4)), startsAt: Date.parse(`${seasonDay}T00:00:00-05:00`) };

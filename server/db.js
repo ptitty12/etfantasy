@@ -91,6 +91,16 @@ function addColumn(table, column, type) {
 addColumn('holdings', 'split_checked_at', 'INTEGER');
 addColumn('funds', 'legacy', 'INTEGER NOT NULL DEFAULT 0');
 db.exec('CREATE TABLE IF NOT EXISTS imported (key TEXT PRIMARY KEY, at INTEGER NOT NULL)');
+// Which season a fund belongs to: set when it launches during a season, or when a warm-up
+// fund is restarted at the season's start. Empty for warm-up funds still waiting for that.
+addColumn('funds', 'season', 'INTEGER');
+// What each fund looked like just before its season restart.
+db.exec(`CREATE TABLE IF NOT EXISTS season_resets (
+  fund_id INTEGER NOT NULL REFERENCES funds(id) ON DELETE CASCADE,
+  season  INTEGER NOT NULL,
+  at      INTEGER NOT NULL,
+  before  TEXT NOT NULL
+)`);
 
 const statements = new Map();
 

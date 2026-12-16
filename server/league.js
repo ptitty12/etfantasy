@@ -1,5 +1,5 @@
 // The game itself: listing a fund, and working out what every fund is worth.
-import { BENCHMARK, BENCHMARK_NAME, MAX_FUNDS_PER_USER, MAX_HOLDINGS, STARTING_CASH, UNDO_WINDOW_MS } from './config.js';
+import { BENCHMARK, BENCHMARK_NAME, MAX_FUNDS_PER_USER, MAX_HOLDINGS, SEASON, STARTING_CASH, UNDO_WINDOW_MS } from './config.js';
 import { q, tx } from './db.js';
 import { HttpError, rateLimiter } from './http.js';
 import { getBars, getQuotes, getSplits, marketClock, saveQuotes, thin } from './market.js';
@@ -73,8 +73,10 @@ export async function createFund(user, body) {
       throw new HttpError(400, `You already run ${MAX_FUNDS_PER_USER} funds, which is the limit.`);
     }
     if (q('SELECT 1 FROM funds WHERE ticker = ?').get(ticker)) throw new HttpError(409, `The ticker ${ticker} is taken. Pick another.`);
-    const info = q('INSERT INTO funds (user_id, ticker, name, thesis, color, starting_cash, bench_entry, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
-      user.id, ticker, name, thesis, color, STARTING_CASH, bench.price, now,
+    // Launched once the season is under way, a fund belongs to it from the start. Before that it is a warm-up.
+    const season = now >= SEASON.startsAt ? SEASON.year : null;
+    const info = q('INSERT INTO funds (user_id, ticker, name, thesis, color, starting_cash, bench_entry, created_at, season) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      user.id, ticker, name, thesis, color, STARTING_CASH, bench.price, now, season,
     );
     const add = q('INSERT INTO holdings (fund_id, symbol, name, weight, cost, entry_price, shares) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const p of picks) {
@@ -233,6 +235,7 @@ function valueFund(fund, holdings, quotes) {
     userId: fund.user_id,
     createdAt: fund.created_at,
     legacy: !!fund.legacy,
+    season: fund.season ?? null,
     startingCash: fund.starting_cash,
     value,
     ret,
@@ -353,6 +356,8 @@ async function computeLeague() {
     maxFunds: MAX_FUNDS_PER_USER,
     undoWindowMs: UNDO_WINDOW_MS,
     pricesStale: !bench || !!bench.stale,
+    // Warm-up funds still waiting for their season restart (normally none, moments after it begins).
+    seasonPending: now >= SEASON.startsAt ? funds.filter((f) => !f.legacy && f.season == null && f.created_at < SEASON.startsAt).length : 0,
     benchmark: { symbol: BENCHMARK, name: BENCHMARK_NAME, price: bench?.price ?? null, dayPct: bench?.prevClose ? bench.price / bench.prevClose - 1 : null },
     users: users.map((u) => ({ id: u.id, username: u.username, displayName: u.display_name, color: u.color, isAdmin: !!u.is_admin, joinedAt: u.created_at, claimed: !u.pass_hash.startsWith('!') })),
     funds: valued.map((x) => x.v),

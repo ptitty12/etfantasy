@@ -3,7 +3,7 @@
 // made by earlier ones.  Run with `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { calls, firstBar, outage, priceAt, SERIES, SPLITS } from './fake-feed.js';
+import { calls, firstBar, outage, priceAt, SERIES, SPLITS, tradingDays } from './fake-feed.js';
 import { base, client } from './server.js';
 
 const { q } = await import('../server/db.js');
@@ -67,8 +67,8 @@ test('visitors can watch but not touch', async () => {
   assert.equal((await anon.get('/api/config')).data.user, null);
   // The season start is what the site's notices are built from.
   const { season } = (await anon.get('/api/config')).data;
-  assert.equal(season.year, 2027);
-  assert.equal(new Date(season.startsAt).toISOString(), '2027-01-01T05:00:00.000Z', 'midnight in New York');
+  assert.equal(season.year, 2099);
+  assert.equal(new Date(season.startsAt).toISOString(), '2099-01-01T05:00:00.000Z', 'midnight in New York');
 
   assert.equal((await anon.get('/api/symbols/search?q=apple')).status, 401);
   assert.equal((await anon.post('/api/funds', { name: 'Nope', ticker: 'NOPE', holdings: basket(['AAPL', 100]) })).status, 401);
@@ -459,4 +459,106 @@ test('when the price feed goes down: old prices are labelled, nothing can be bou
   } finally {
     outage.down = false;
   }
+});
+
+test('season start: warm-up funds restart at $1,000 on the last price before the season', async () => {
+  const { applySeasonReset, pendingResets } = await import('../server/season.js');
+  const fund = (ticker) => q('SELECT * FROM funds WHERE ticker = ?').get(ticker);
+  const holdings = (ticker) => q('SELECT * FROM holdings WHERE fund_id = ? ORDER BY symbol').all(fund(ticker).id);
+
+  // BTE (AAPL $600, MSFT $400) has been running a while and is worth far more than it started with.
+  q('UPDATE holdings SET shares = shares * 2 WHERE fund_id = ?').run(fund('BTE').id);
+  league.invalidate();
+  const warmUp = { value: (await anon.get('/api/funds/BTE')).data.fund.value, held: holdings('BTE'), row: fund('BTE') };
+  assert.ok(warmUp.value > 1500, `${warmUp.value}`);
+  const old2025 = { row: fund('SPY'), value: (await anon.get('/api/funds/SPY')).data.fund.value };
+
+  // The season has not begun: nothing changes, however often we look.
+  assert.deepEqual(await applySeasonReset({ startsAt: Date.now() + 60_000, year: 2027 }), { reset: 0, waiting: 0 });
+  near((await anon.get('/api/funds/BTE')).data.fund.value, warmUp.value);
+
+  // It begins. One fund was launched a moment after it did, so it is already a season fund.
+  const startsAt = Date.now() - 1000;
+  q('UPDATE funds SET created_at = ? WHERE ticker = ?').run(startsAt + 500, 'WIND');
+  const lateLaunch = holdings('WIND');
+  const due = pendingResets(startsAt).map((f) => f.ticker);
+  assert.ok(due.includes('BTE') && due.includes('THRD') && !due.includes('WIND') && !due.includes('SPY'), due.join(','));
+
+  const out = await applySeasonReset({ startsAt, year: 2027 });
+  assert.deepEqual(out, { reset: due.length, waiting: 0 });
+
+  // Same picks, same dollars in each, bought at the price going into the season.
+  const row = fund('BTE');
+  assert.equal(row.created_at, startsAt, 'the fund now dates from the season start');
+  assert.equal(row.season, 2027);
+  assert.equal(row.bench_entry, SERIES.SPY.to, 'and so does its S&P comparison');
+  const [aapl, msft] = holdings('BTE');
+  assert.deepEqual([aapl.symbol, aapl.cost, msft.symbol, msft.cost], ['AAPL', 600, 'MSFT', 400]);
+  assert.equal(aapl.entry_price, SERIES.AAPL.to);
+  near(aapl.shares, 600 / SERIES.AAPL.to, 1e-9);
+  near(msft.shares, 400 / SERIES.MSFT.to, 1e-9);
+  const api = (await anon.get('/api/funds/BTE')).data.fund;
+  near(api.value, 1000);
+  near(api.ret, 0, 1e-9);
+  near(api.alpha, 0, 1e-9);
+  assert.equal(api.season, 2027);
+  assert.equal((await anon.get('/api/league')).data.seasonPending, 0);
+
+  // What it was before is kept.
+  const kept = JSON.parse(q('SELECT before FROM season_resets WHERE fund_id = ?').get(row.id).before);
+  const sameOrder = [...warmUp.held].sort((x, y) => x.id - y.id);
+  assert.deepEqual(kept, JSON.parse(JSON.stringify({ fund: warmUp.row, holdings: sameOrder })));
+
+  // The 2025 funds and the fund launched in season are untouched.
+  assert.deepEqual(fund('SPY'), old2025.row);
+  near((await anon.get('/api/funds/SPY')).data.fund.value, old2025.value);
+  assert.deepEqual(holdings('WIND'), lateLaunch);
+
+  // Once is once.
+  assert.deepEqual(await applySeasonReset({ startsAt, year: 2027 }), { reset: 0, waiting: 0 });
+  assert.equal(q('SELECT COUNT(*) AS n FROM season_resets WHERE fund_id = ?').get(row.id).n, 1);
+});
+
+test('season start: a reset that runs late still uses the close before the season, and waits for missing prices', async () => {
+  const { applySeasonReset } = await import('../server/season.js');
+  const fund = (ticker) => q('SELECT * FROM funds WHERE ticker = ?').get(ticker);
+  const holdings = (ticker) => q('SELECT * FROM holdings WHERE fund_id = ? ORDER BY symbol').all(fund(ticker).id);
+
+  // The server was down for the first days of the season. Markets have traded since, so the
+  // live price is no longer the one we want: it has to come from the daily closes.
+  const startsAt = Date.now() - 4 * 86400_000;
+  q('UPDATE funds SET season = NULL, created_at = ? WHERE ticker = ?').run(startsAt - 20 * 86400_000, 'THRD');
+  const days = tradingDays(63);
+  const last = days.findLastIndex((t) => t < startsAt / 1000);
+  assert.ok(last < days.length - 1, 'there has been trading since the season began');
+
+  assert.deepEqual(await applySeasonReset({ startsAt, year: 2027 }), { reset: 1, waiting: 0 });
+  const aapl = holdings('THRD').find((h) => h.symbol === 'AAPL');
+  near(aapl.entry_price, priceAt('AAPL', last, 63), 1e-9);
+  assert.ok(aapl.entry_price < SERIES.AAPL.to, 'not the live price');
+  near(aapl.shares * aapl.entry_price, aapl.cost, 1e-9);
+  near(fund('THRD').bench_entry, priceAt('SPY', last, 63), 1e-9);
+  // Valued today, it has moved since the season began, like everything else.
+  const api = (await anon.get('/api/funds/THRD')).data.fund;
+  assert.ok(api.value > 1000);
+
+  // A fund holding something we cannot price is left exactly as it was, to be tried again.
+  q('UPDATE funds SET season = NULL, created_at = ? WHERE ticker = ?').run(startsAt - 86400_000, 'WIND');
+  q('UPDATE holdings SET symbol = ? WHERE fund_id = ?').run('NVDA', fund('WIND').id);
+  const before = { row: fund('WIND'), held: holdings('WIND') };
+  assert.deepEqual(await applySeasonReset({ startsAt, year: 2027 }), { reset: 0, waiting: 1 });
+  assert.deepEqual({ row: fund('WIND'), held: holdings('WIND') }, before);
+
+  // And nothing is restarted on prices from a feed that is down.
+  q('UPDATE holdings SET symbol = ? WHERE fund_id = ?').run('KO', fund('WIND').id);
+  const realNow = Date.now;
+  outage.down = true;
+  Date.now = () => realNow() + 3600_000; // age the copies we hold past their shelf life
+  try {
+    assert.deepEqual(await applySeasonReset({ startsAt, year: 2027, now: realNow() }), { reset: 0, waiting: 1 });
+  } finally {
+    Date.now = realNow;
+    outage.down = false;
+  }
+  assert.equal(fund('WIND').season, null);
 });
