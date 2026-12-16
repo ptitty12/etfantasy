@@ -13,4 +13,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm test
+      - name: Run tests
+        run: |
+          set -o pipefail
+          node --version
+          npm test 2>&1 | tee test-output.txt
+      # Put the failures on the run itself, so they can be read without opening the full log.
+      - name: Report what failed
+        if: failure()
+        run: |
+          {
+            echo "node $(node --version)"
+            grep -E "^✖" test-output.txt | sort -u | head -20
+            echo "----"
+            sed -n '/failing tests:/,$p' test-output.txt | head -120
+          } > failed.txt
+          msg=$(head -c 12000 failed.txt | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=Failing tests::$msg"
+          { echo '```'; tail -200 test-output.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
