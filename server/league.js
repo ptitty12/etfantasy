@@ -1,7 +1,7 @@
 // The game itself: listing a fund, and working out what every fund is worth.
 import { BENCHMARK, BENCHMARK_NAME, MAX_FUNDS_PER_USER, MAX_HOLDINGS, STARTING_CASH, UNDO_WINDOW_MS } from './config.js';
 import { q, tx } from './db.js';
-import { HttpError } from './http.js';
+import { HttpError, rateLimiter } from './http.js';
 import { getBars, getQuotes, getSplits, marketClock, saveQuotes, thin } from './market.js';
 import { getSymbol } from './symbols.js';
 
@@ -13,6 +13,10 @@ const round2 = (n) => Math.round(n * 100) / 100;
 // ---------------------------------------------------------------------------
 // Listing a fund
 // ---------------------------------------------------------------------------
+
+// Generous for a person, tight for a script.
+const launchLimit = rateLimiter({ max: 12, windowMs: 3600_000 });
+const commentLimit = rateLimiter({ max: 20, windowMs: 600_000 });
 
 export async function createFund(user, body) {
   const name = text(body.name, 60);
@@ -43,8 +47,12 @@ export async function createFund(user, body) {
   }
   if (q('SELECT 1 FROM funds WHERE ticker = ?').get(ticker)) throw new HttpError(409, `The ticker ${ticker} is taken. Pick another.`);
 
+  if (launchLimit(user.id)) throw new HttpError(429, 'That is a lot of launches. Give it a little while.');
+
   // Lock prices right now. No stale fallback: an entry price must be real.
   const quotes = await getQuotes([...picks.map((p) => p.symbol), BENCHMARK], { maxAgeMs: 15_000, fallback: false });
+  // If the feed is down we may still hold an older copy. That is fine for looking, not for buying.
+  if ([...quotes.values()].some((quote) => quote.stale)) throw new HttpError(503, 'Live prices are unavailable right now, so nothing can be locked in. Try again in a minute.');
   const unpriced = picks.filter((p) => !quotes.get(p.symbol)).map((p) => p.symbol);
   if (unpriced.length) throw new HttpError(400, `No price available right now for ${unpriced.join(', ')}. Remove ${unpriced.length > 1 ? 'them' : 'it'} or try again in a minute.`);
   const bench = quotes.get(BENCHMARK);
@@ -60,6 +68,10 @@ export async function createFund(user, body) {
 
   const now = Date.now();
   const id = tx(() => {
+    // Checked again here, where nothing else can slip in between the check and the insert.
+    if (q('SELECT COUNT(*) AS n FROM funds WHERE user_id = ? AND legacy = 0').get(user.id).n >= MAX_FUNDS_PER_USER) {
+      throw new HttpError(400, `You already run ${MAX_FUNDS_PER_USER} funds, which is the limit.`);
+    }
     if (q('SELECT 1 FROM funds WHERE ticker = ?').get(ticker)) throw new HttpError(409, `The ticker ${ticker} is taken. Pick another.`);
     const info = q('INSERT INTO funds (user_id, ticker, name, thesis, color, starting_cash, bench_entry, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
       user.id, ticker, name, thesis, color, STARTING_CASH, bench.price, now,
@@ -92,6 +104,7 @@ export function addComment(user, fundId, body) {
   if (!fund) throw new HttpError(404, 'That fund does not exist.');
   const message = String(body.body ?? '').trim().slice(0, 280);
   if (!message) throw new HttpError(400, 'Say something first.');
+  if (commentLimit(user.id)) throw new HttpError(429, 'Easy there. Give it a few minutes before posting again.');
   q('INSERT INTO comments (fund_id, user_id, body, created_at) VALUES (?, ?, ?, ?)').run(fund.id, user.id, message, Date.now());
   invalidate();
   return { ok: true };
@@ -246,14 +259,17 @@ function buildSeries(fund, holdings, bars, valued, spec, nowSec) {
         if (t > createdSec) pts.push([t, b.c[i]]);
       }
     }
-    return { pts, i: 0, last: start };
+    return { pts, i: 0, last: start, absent: !b };
   };
   const legs = holdings.map((h) => ({ shares: h.shares, ...track(h.symbol, h.entry_price) }));
   const benchLeg = track(BENCHMARK, fund.bench_entry);
   const liveT = valued.liveTime;
 
   const times = new Set();
-  for (const leg of [...legs, benchLeg]) for (const [t] of leg.pts) if (t < liveT - 30) times.add(t);
+  // If history is missing for any piece, a line drawn from the rest would sit flat and then
+  // jump. Show just the launch and the live value until the history is back.
+  const whole = ![...legs, benchLeg].some((leg) => leg.absent);
+  if (whole) for (const leg of [...legs, benchLeg]) for (const [t] of leg.pts) if (t < liveT - 30) times.add(t);
   const advance = (leg, t) => {
     while (leg.i < leg.pts.length && leg.pts[leg.i][0] <= t) leg.last = leg.pts[leg.i++][1];
     return leg.last;
@@ -288,8 +304,12 @@ function marketStatus(quotes) {
 
 let leagueCache = null;
 let leagueInflight = null;
+let leagueVersion = 0;
+/** Something changed: forget the board, including one that is being worked out right now from the old data. */
 export function invalidate() {
+  leagueVersion++;
   leagueCache = null;
+  leagueInflight = null;
 }
 
 async function computeLeague() {
@@ -345,11 +365,25 @@ export async function getLeague() {
   const maxAge = marketClock().open ? 15_000 : 60_000;
   if (leagueCache && Date.now() - leagueCache.asOf < maxAge) return leagueCache;
   if (!leagueInflight) {
-    leagueInflight = computeLeague()
-      .then((data) => (leagueCache = data))
-      .finally(() => (leagueInflight = null));
+    const version = leagueVersion;
+    const run = computeLeague()
+      .then((data) => {
+        if (version === leagueVersion) leagueCache = data;
+        return data;
+      })
+      .finally(() => {
+        if (leagueInflight === run) leagueInflight = null;
+      });
+    leagueInflight = run;
   }
-  return leagueInflight;
+  const run = leagueInflight;
+  const old = leagueCache;
+  if (!old) return run;
+  // We have a slightly old board. If the fresh one is slow (the price feed is struggling),
+  // show the old one now instead of making everyone wait; the fresh one lands for the next visit.
+  let timer;
+  const soon = new Promise((resolve) => (timer = setTimeout(() => resolve(old), 2_500)));
+  return Promise.race([run.catch(() => old), soon]).finally(() => clearTimeout(timer));
 }
 
 /** One fund in full: its value history against the benchmark, and its comments. */
@@ -404,14 +438,18 @@ function worstDrop(values) {
  * Holdings that listed later join on their first day of trading.
  */
 export async function backtest(basket, rangeKey, cash = STARTING_CASH) {
-  const spec = BACKTESTS[rangeKey];
+  const spec = Object.hasOwn(BACKTESTS, String(rangeKey)) ? BACKTESTS[rangeKey] : null;
   if (!spec) throw new HttpError(400, `Pick a period: ${BACKTEST_RANGES.join(', ')}.`);
   const bars = await getBars([...basket.map((h) => h.symbol), BENCHMARK], spec.range, spec.interval, 3_600_000);
   const nowSec = Date.now() / 1000;
+  const liveT = Math.min(nowSec, Math.max(0, ...[...bars.values()].map((b) => b.time || 0)));
   const track = (symbol) => {
     const b = bars.get(symbol);
     const pts = [];
     if (b) for (let i = 0; i < b.t.length; i++) if (b.c[i] > 0) pts.push([barTime(b.t[i], spec, b.gmtoffset, nowSec), b.c[i]]);
+    // After the close the feed's newest daily bar can be empty, which would end the test a day
+    // early. Finish every line on the latest price instead, as the weekly bars already do.
+    if (b?.price > 0 && pts.length && liveT - pts.at(-1)[0] > 6 * 3600 && b.time > pts.at(-1)[0]) pts.push([liveT, b.price]);
     return pts;
   };
   const benchPts = track(BENCHMARK);

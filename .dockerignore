@@ -5,3 +5,5 @@ data-local
 *.log
 .env
 README.md
+test
+.github

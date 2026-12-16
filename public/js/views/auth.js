@@ -1,6 +1,6 @@
 // Signing in, signing up, and getting back in after a forgotten password.
-import { html, useState } from '../../vendor/preact-htm.js';
-import { api, go, setUser, toast } from '../store.js';
+import { html, useEffect, useState } from '../../vendor/preact-htm.js';
+import { api, go, safeDecode, setUser, toast } from '../store.js';
 import { Logo } from '../ui.js';
 
 function Field({ label, hint, ...props }) {
@@ -31,12 +31,14 @@ function RecoveryCode({ code, onDone }) {
 }
 
 export function AuthScreen({ path, config }) {
-  const resetToken = path.startsWith('/reset/') ? decodeURIComponent(path.slice(7)) : null;
+  const resetToken = path.startsWith('/reset/') ? safeDecode(path.slice(7)) : null;
   const mode = resetToken ? 'token' : path === '/signup' ? 'signup' : path === '/forgot' ? 'forgot' : 'login';
   const [f, setF] = useState({ username: '', password: '', displayName: '', inviteCode: '', recoveryCode: '', newPassword: '' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState(null); // { user, code }
+  // An error belongs to the form it happened on, not the next one.
+  useEffect(() => setError(null), [path]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   if (issued) {

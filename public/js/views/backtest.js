@@ -35,7 +35,7 @@ function Result({ data, label }) {
       <span><i style=${`border-color:${data.ret < -0.00005 ? 'var(--down-mark)' : data.ret > 0.00005 ? 'var(--up-mark)' : 'var(--ink-3)'}`}></i>${label}, bought ${day(data.start)}</span>
       <span><i class="dash" style="border-color:var(--bench)"></i>${bench}, same ${cashLabel(data.cash)} on the same day</span>
     </div>
-    <${ValueChart} series=${data.series} cash=${data.cash} fundLabel=${label} benchLabel=${bench} daily=${true} height=${270} />
+    <${ValueChart} key=${data.range} series=${data.series} cash=${data.cash} fundLabel=${label} benchLabel=${bench} daily=${true} height=${270} />
     <details class="bt-more">
       <summary>How each holding did over this period</summary>
       <div class="table-scroll">
@@ -98,7 +98,7 @@ export function Backtest({ load, sig, label, cash, manual = false }) {
 
   const pick = (r) => {
     setRange(r);
-    if (manual && data) run(r);
+    if (manual && (data || busy)) run(r);
   };
   const stale = manual && data && shown !== sig;
 

@@ -17,7 +17,7 @@ export function pct(x, digits = 2) {
 }
 
 /** 'up' | 'down' | 'flat' for a return, treating anything that rounds to 0.00% as flat. */
-export const dir = (x) => (x == null || Math.abs(x) < 0.00005 ? 'flat' : x > 0 ? 'up' : 'down');
+export const dir = (x) => (x == null || !Number.isFinite(x) || Math.abs(x) < 0.00005 ? 'flat' : x > 0 ? 'up' : 'down');
 
 export function ago(ms) {
   const s = Math.max(0, (Date.now() - ms) / 1000);

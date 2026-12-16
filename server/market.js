@@ -18,6 +18,7 @@ const key = (symbol, range, interval) => `${symbol}|${range}|${interval}`;
 setInterval(() => {
   const cutoff = Date.now() - 2 * 3600_000;
   for (const [k, v] of cache) if (v.at < cutoff) cache.delete(k);
+  for (const [k, at] of failed) if (at < cutoff) failed.delete(k);
 }, 600_000).unref();
 
 // --- Market clock (US equities, New York time; holidays handled by callers) ---
@@ -38,7 +39,7 @@ async function fetchChunk(symbols, range, interval) {
   for (const host of HOSTS) {
     try {
       const url = `https://${host}/v7/finance/spark?symbols=${symbols.map((s) => encodeURIComponent(toFeed(s))).join(',')}&range=${range}&interval=${interval}`;
-      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(12_000) });
+      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6_000) });
       if (!res.ok) throw new Error(`price feed answered ${res.status}`);
       const json = await res.json();
       return json?.spark?.result || [];
@@ -66,44 +67,66 @@ function shape(entry) {
   };
 }
 
+const pending = new Map(); // key -> promise that settles once that key's fetch has landed
+const failed = new Map(); // key -> when its last fetch failed
+const RETRY_AFTER_MS = 30_000;
+
 /**
  * Price bars for many symbols. Returns Map(symbol -> { price, prevClose, time, gmtoffset, t[], c[] }).
- * Symbols the feed does not know are simply absent.
+ * Symbols the feed does not know are simply absent. When the feed cannot be reached, the
+ * last copy we have is returned marked `stale: true`, so callers can tell old from live.
+ * Callers asking for the same symbols at once share one request, and a failed request is
+ * not repeated for half a minute, so trouble at the feed is never met with more traffic.
  */
 export async function getBars(symbols, range, interval, maxAgeMs) {
   const now = Date.now();
   const out = new Map();
-  const stale = [];
-  for (const s of new Set(symbols)) {
+  const settle = (s) => {
     const hit = cache.get(key(s, range, interval));
-    if (hit && now - hit.at <= maxAgeMs) {
-      if (hit.data) out.set(s, hit.data);
-    } else stale.push(s);
+    if (hit?.data) out.set(s, Date.now() - hit.at <= maxAgeMs ? hit.data : { ...hit.data, stale: true });
+  };
+  const need = [];
+  const waits = [];
+  for (const s of new Set(symbols)) {
+    const k = key(s, range, interval);
+    const hit = cache.get(k);
+    if (hit && now - hit.at <= maxAgeMs) settle(s);
+    else if (now - (failed.get(k) || 0) < RETRY_AFTER_MS) settle(s);
+    else if (pending.has(k)) waits.push(pending.get(k).then(() => settle(s)));
+    else need.push(s);
   }
   const chunks = [];
-  for (let i = 0; i < stale.length; i += CHUNK) chunks.push(stale.slice(i, i + CHUNK));
+  for (let i = 0; i < need.length; i += CHUNK) {
+    const list = need.slice(i, i + CHUNK);
+    let done;
+    const landed = new Promise((resolve) => (done = resolve));
+    for (const s of list) pending.set(key(s, range, interval), landed);
+    chunks.push({ list, done });
+  }
   let next = 0;
   const worker = async () => {
     while (next < chunks.length) {
-      const chunk = chunks[next++];
+      const { list, done } = chunks[next++];
       try {
-        const result = await fetchChunk(chunk, range, interval);
+        const result = await fetchChunk(list, range, interval);
         const got = new Map(result.map((e) => [fromFeed(e.symbol), shape(e)]));
-        for (const s of chunk) {
-          const data = got.get(s) || null;
-          cache.set(key(s, range, interval), { at: Date.now(), data });
-          if (data) out.set(s, data);
+        for (const s of list) {
+          cache.set(key(s, range, interval), { at: Date.now(), data: got.get(s) || null });
+          failed.delete(key(s, range, interval));
         }
       } catch (err) {
-        console.warn(`[market] ${range}/${interval} fetch failed for ${chunk.length} symbols: ${err.message}`);
-        for (const s of chunk) {
-          const old = cache.get(key(s, range, interval));
-          if (old?.data) out.set(s, old.data); // better stale than nothing
+        console.warn(`[market] ${range}/${interval} fetch failed for ${list.length} symbols: ${err.message}`);
+        for (const s of list) failed.set(key(s, range, interval), Date.now());
+      } finally {
+        for (const s of list) {
+          pending.delete(key(s, range, interval));
+          settle(s);
         }
+        done();
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(PARALLEL, chunks.length) }, worker));
+  await Promise.all([...Array.from({ length: Math.min(PARALLEL, chunks.length) }, worker), ...waits]);
   return out;
 }
 
@@ -144,7 +167,7 @@ export async function getQuotes(symbols, { maxAgeMs = quoteMaxAge(), fallback = 
   for (const s of new Set(symbols)) {
     const b = bars.get(s);
     if (b) {
-      out.set(s, { price: b.price, prevClose: b.prevClose, time: b.time, gmtoffset: b.gmtoffset, spark: thin(b.c.filter((v) => v != null), 30) });
+      out.set(s, { price: b.price, prevClose: b.prevClose, time: b.time, gmtoffset: b.gmtoffset, spark: thin(b.c.filter((v) => v != null), 30), ...(b.stale ? { stale: true } : {}) });
     } else if (fallback) {
       const row = q('SELECT * FROM quotes WHERE symbol = ?').get(s);
       if (row) out.set(s, { price: row.price, prevClose: row.prev_close, time: row.time, gmtoffset: row.gmtoffset ?? -18000, spark: [], stale: true });

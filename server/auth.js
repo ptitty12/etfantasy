@@ -139,6 +139,9 @@ export async function signup(req, res, body, ip) {
 
 export async function login(req, res, body, ip) {
   const username = String(body.username || '').trim();
+  limit(`login-ip:${ip}`, 60, 600_000);
+  // Nothing that is not a possible username reaches the limiter's memory or the database.
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) throw new HttpError(401, 'That username and password do not match.');
   limit(`login:${ip}:${username.toLowerCase()}`, 10, 600_000);
   const user = q('SELECT * FROM users WHERE username = ?').get(username);
   const ok = user && (await verifyPassword(String(body.password || ''), user.pass_hash));
@@ -164,9 +167,12 @@ export async function resetPassword(req, res, body, ip) {
     if (!row) throw new HttpError(400, 'That reset link has expired or was already used. Ask for a new one.');
     user = q('SELECT * FROM users WHERE id = ?').get(row.user_id);
   } else {
-    user = q('SELECT * FROM users WHERE username = ?').get(String(body.username || '').trim());
+    user = q('SELECT * FROM users WHERE username = ?').get(String(body.username || '').trim().slice(0, 40));
     const code = normalizeCode(body.recoveryCode);
-    const match = user && code.length === 16 && crypto.timingSafeEqual(Buffer.from(sha(code)), Buffer.from(user.recovery_hash));
+    const want = Buffer.from(String(user?.recovery_hash || ''));
+    const got = Buffer.from(sha(code));
+    // Archive accounts have no real recovery hash, so they can never match.
+    const match = user && !user.pass_hash.startsWith('!') && code.length === 16 && want.length === got.length && crypto.timingSafeEqual(got, want);
     if (!match) throw new HttpError(400, 'That username and recovery code do not match.');
   }
   if (!user) throw new HttpError(400, 'That account no longer exists.');
@@ -182,10 +188,16 @@ export async function resetPassword(req, res, body, ip) {
   return { user: publicUser(user), recoveryCode };
 }
 
-export async function changePassword(user, body) {
+/** Change a password from Settings. Every other device is signed out; this one stays in. */
+export async function changePassword(user, body, req) {
   if (!(await verifyPassword(String(body.currentPassword || ''), user.pass_hash))) throw new HttpError(400, 'Your current password is not right.');
   const passHash = await hashPassword(checkPassword(body.newPassword));
-  q('UPDATE users SET pass_hash = ? WHERE id = ?').run(passHash, user.id);
+  const token = req && sessionToken(req);
+  tx(() => {
+    q('UPDATE users SET pass_hash = ? WHERE id = ?').run(passHash, user.id);
+    q('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(user.id, token ? sha(token) : '');
+    q('DELETE FROM reset_tokens WHERE user_id = ?').run(user.id);
+  });
   return { ok: true };
 }
 

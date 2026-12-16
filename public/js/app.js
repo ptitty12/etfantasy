@@ -1,5 +1,5 @@
-import { html, render, useEffect, useRef, useState } from '../vendor/preact-htm.js';
-import { api, getTheme, go, loadConfig, setTheme, setUser, startLeaguePolling, stopLeaguePolling, useAppState, useRoute } from './store.js';
+import { Component, html, render, useEffect, useRef, useState } from '../vendor/preact-htm.js';
+import { api, getTheme, go, loadConfig, safeDecode, setTheme, setUser, startLeaguePolling, stopLeaguePolling, useAppState, useRoute } from './store.js';
 import { Avatar, Icon, Logo } from './ui.js';
 import { AuthScreen } from './views/auth.js';
 import { Builder } from './views/builder.js';
@@ -87,6 +87,37 @@ function Nav({ user, path }) {
   <${TabBar} user=${user} path=${path} />`;
 }
 
+/** If a page breaks, say so and offer a way out instead of leaving a blank screen. */
+class Guard extends Component {
+  constructor() {
+    super();
+    this.state = { broken: false };
+  }
+  componentDidCatch(error) {
+    console.error(error);
+    this.setState({ broken: true });
+  }
+  render({ children }, { broken }) {
+    if (!broken) return children;
+    return html`<main class="page narrow"><div class="card empty" style="padding:56px 24px">
+      <strong>This page hit a snag</strong>
+      <p style="margin:4px auto 20px;max-width:40ch">Something went wrong showing it. Your funds are fine. Reloading usually sorts it out.</p>
+      <button type="button" class="btn" onClick=${() => location.reload()}>Reload</button>
+      <a class="btn ghost" href="#/" style="margin-left:8px" onClick=${() => this.setState({ broken: false })}>Back to the league</a>
+    </div></main>`;
+  }
+}
+
+const TITLES = { '/': 'The League', '/new': 'New fund', '/rules': 'How it works', '/settings': 'Settings', '/login': 'Sign in', '/signup': 'Join the league', '/forgot': 'Reset your password' };
+function titleFor(path) {
+  const page = path.startsWith('/f/') ? safeDecode(path.slice(3)).toUpperCase() : path.startsWith('/u/') ? `@${safeDecode(path.slice(3))}` : path.startsWith('/reset/') ? 'Reset your password' : TITLES[path];
+  return page ? `${page} · ETFantasy` : 'ETFantasy';
+}
+
+function Footer() {
+  return html`<footer class="foot">ETFantasy is a game played with pretend money. Prices can lag by a few minutes. Nothing here is investment advice.</footer>`;
+}
+
 function Toasts({ toasts }) {
   return html`<div class="toasts" aria-live="polite">${toasts.map((t) => html`<div class="toast" key=${t.id}>${t.message}</div>`)}</div>`;
 }
@@ -103,6 +134,9 @@ function App() {
     startLeaguePolling();
     return stopLeaguePolling;
   }, [app.user?.id]);
+  useEffect(() => {
+    document.title = titleFor(path);
+  }, [path]);
 
   if (bootError) return html`<div class="auth"><div class="auth-in empty"><strong>ETFantasy is not responding</strong>${bootError}</div></div>`;
   if (!app.config) return null;
@@ -111,19 +145,19 @@ function App() {
   const signInPage = ['/login', '/signup', '/forgot'].includes(path) || path.startsWith('/reset/');
   const needsAccount = path === '/new' || path === '/settings';
   if (path.startsWith('/reset/') || (!app.user && (signInPage || needsAccount))) {
-    return html`<${AuthScreen} path=${path} config=${app.config} /><${Toasts} toasts=${app.toasts} />`;
+    return html`<${Guard}><${AuthScreen} path=${path} config=${app.config} /><//><${Toasts} toasts=${app.toasts} />`;
   }
 
   let view;
   if (path === '/' || signInPage) view = html`<${Dashboard} />`;
   else if (path === '/new') view = html`<${Builder} />`;
-  else if (path.startsWith('/f/')) view = html`<${FundPage} key=${path} ticker=${decodeURIComponent(path.slice(3))} />`;
-  else if (path.startsWith('/u/')) view = html`<${ManagerPage} key=${path} username=${decodeURIComponent(path.slice(3))} />`;
+  else if (path.startsWith('/f/')) view = html`<${FundPage} key=${path} ticker=${safeDecode(path.slice(3))} />`;
+  else if (path.startsWith('/u/')) view = html`<${ManagerPage} key=${path} username=${safeDecode(path.slice(3))} />`;
   else if (path === '/settings') view = html`<${SettingsPage} />`;
   else if (path === '/rules') view = html`<${RulesPage} />`;
   else view = html`<main class="page narrow"><div class="card empty"><strong>Nothing here</strong>That page does not exist. <a class="link" href="#/">Back to the league</a></div></main>`;
 
-  return html`<${Nav} user=${app.user} path=${path} />${view}<${Toasts} toasts=${app.toasts} />`;
+  return html`<${Nav} user=${app.user} path=${path} /><${Guard} key=${path}>${view}<//><${Footer} /><${Toasts} toasts=${app.toasts} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

@@ -2,8 +2,9 @@
 import { html, useMemo, useState } from '../../vendor/preact-htm.js';
 import { Sparkline } from '../charts.js';
 import { age, ago, clock, dir, money, pct, plural } from '../format.js';
-import { ranked, setShowLegacy, useAppState, userById } from '../store.js';
-import { Avatar, Delta, FundBadge, Loading, MarketPill, Seg } from '../ui.js';
+import { Tick, useFlip } from '../motion.js';
+import { ranked, refreshLeague, setShowLegacy, useAppState, userById } from '../store.js';
+import { Avatar, Delta, FundBadge, LeagueDown, Loading, MarketPill, Seg } from '../ui.js';
 
 const METRICS = { ret: 'All time', dayPct: 'Today', alpha: 'vs S&P' };
 
@@ -14,7 +15,7 @@ function Tile({ label, value, note, tone }) {
 function FundCard({ fund }) {
   return html`<a class="card fund-card" href=${`#/f/${fund.ticker}`}>
     <div class="top"><${FundBadge} fund=${fund} size=${36} /><div style="min-width:0"><div class="nm">${fund.name}</div><div class="muted" style="font-size:13px">${age(fund.createdAt)}</div></div></div>
-    <div class="val num">${money(fund.value)}</div>
+    <div class="val num"><${Tick} value=${fund.value}>${money(fund.value)}<//></div>
     <div class="row"><${Delta} value=${fund.ret} /><${Sparkline} values=${fund.spark} base=${fund.startingCash} width=${110} height=${34} /></div>
   </a>`;
 }
@@ -35,23 +36,25 @@ function Leaderboard({ league, me }) {
     return rows.sort((a, b) => b.avg - a.avg);
   }, [league]);
 
+  const flip = useFlip([board.map((f) => f.id).join(','), tab]);
+
   return html`<section class="card">
     <div class="card-head" style="flex-wrap:wrap">
       <${Seg} label="Leaderboard view" value=${tab} onChange=${setTab} options=${[['funds', 'Funds'], ['managers', 'Managers']]} />
       ${tab === 'funds' && html`<${Seg} label="Rank by" value=${metric} onChange=${setMetric} options=${Object.entries(METRICS)} />`}
     </div>
     ${tab === 'funds'
-      ? html`<div class="board">
-          <div class="board-head"><span></span><span>Fund</span><span></span><span>Value</span><span>Today</span><span>${metric === 'alpha' ? 'vs S&P' : 'All time'}</span></div>
+      ? html`<div class="board" ref=${flip}>
+          <div class="board-head"><span></span><span>Fund</span><span></span><span>Value</span><span>${metric === 'dayPct' ? 'All time' : 'Today'}</span><span>${METRICS[metric]}</span></div>
           ${board.map((f, i) => {
             const owner = userById(league, f.userId);
-            return html`<a class=${`board-row ${f.userId === me?.id ? 'me' : ''}`} href=${`#/f/${f.ticker}`} key=${f.id}>
+            return html`<a class=${`board-row ${f.userId === me?.id ? 'me' : ''}`} href=${`#/f/${f.ticker}`} key=${f.id} data-flip=${f.id}>
               <span class=${`rank ${i === 0 ? 'r1' : ''}`}>${i + 1}</span>
               <span class="who"><${FundBadge} fund=${f} /><span class="t"><div class="n">${f.name}</div><div class="m">${owner?.displayName} · ${age(f.createdAt)}</div></span></span>
               <${Sparkline} values=${f.spark} base=${f.startingCash} />
-              <span class="val">${money(f.value)}</span>
-              <span class=${metric === 'dayPct' ? '' : 'col-dim'}><${Delta} value=${f.dayPct} /></span>
-              <span class=${metric === 'dayPct' ? 'col-dim' : ''}><${Delta} value=${metric === 'alpha' ? f.alpha : f.ret} chip /></span>
+              <span class="val"><${Tick} value=${f.value}>${money(f.value)}<//></span>
+              <span class="col-dim"><${Delta} value=${metric === 'dayPct' ? f.ret : f.dayPct} /></span>
+              <span><${Delta} value=${f[metric]} chip /></span>
             </a>`;
           })}
         </div>`
@@ -196,7 +199,7 @@ export function Dashboard() {
   }, [all, hiding]);
 
   if (!league) {
-    return html`<main class="page">${app.leagueError ? html`<div class="card empty"><strong>Could not load the league</strong>${app.leagueError}</div>` : html`<${Loading} height=${420} />`}</main>`;
+    return html`<main class="page">${app.leagueError ? html`<${LeagueDown} message=${app.leagueError} onRetry=${refreshLeague} />` : html`<${Loading} height=${420} />`}</main>`;
   }
 
   const funds = league.funds;
@@ -216,6 +219,8 @@ export function Dashboard() {
     </div>
 
     ${!me && funds.length > 0 && html`<div class="banner"><span><b>Think you can do better?</b> Get ${money(league.startingCash).replace('.00', '')}, pick your stocks, and join the board.</span><a class="btn" href="#/signup">Join the league</a></div>`}
+
+    ${app.leagueError && html`<div class="banner warn" role="status">Cannot reach the server right now. These numbers are from ${clock(league.asOf)} and will refresh on their own.</div>`}
 
     ${league.pricesStale && html`<div class="banner warn">Live prices are unavailable right now. Showing the last prices we saw.</div>`}
 

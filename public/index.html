@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>ETFantasy</title>
     <meta name="description" content="Build a fund with $1,000, lock it in, and race your friends." />
+    <!-- A private league: fine to share by link, not something to list in search results. -->
+    <meta name="robots" content="noindex, nofollow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ETFantasy" />
+    <meta property="og:title" content="ETFantasy" />
+    <meta property="og:description" content="Build a fund with $1,000, lock it in, and race your friends." />
+    <meta property="og:image" content="/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
     <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -19,17 +27,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <script>
-      // Apply a saved theme before first paint.
-      try {
-        const t = localStorage.getItem('etf-theme');
-        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-      } catch {}
-    </script>
+    <script src="/js/theme.js"></script>
     <link rel="stylesheet" href="/css/app.css" />
   </head>
   <body>
     <div id="app"></div>
+    <noscript><p style="font-family:system-ui,sans-serif;text-align:center;padding:48px 20px">ETFantasy needs JavaScript turned on to show the league.</p></noscript>
     <script type="module" src="/js/app.js"></script>
   </body>
 </html>

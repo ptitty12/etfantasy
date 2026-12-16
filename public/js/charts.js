@@ -18,7 +18,7 @@ export function Sparkline({ values, base, width = 96, height = 30 }) {
   const color = markColor(dir(values[values.length - 1] / ref - 1));
   return html`<svg class="spark" width=${width} height=${height} viewBox=${`0 0 ${width} ${height}`} aria-hidden="true">
     <line x1=${pad} x2=${width - pad} y1=${y(ref)} y2=${y(ref)} stroke="var(--line-strong)" stroke-dasharray="2 3" />
-    <path d=${d} fill="none" stroke=${color} stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+    <path class="spark-line" pathLength="1" d=${d} fill="none" stroke=${color} stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
   </svg>`;
 }
 
@@ -66,13 +66,17 @@ function xTicks(series, daily, x, right) {
  * The fund's value through time against the benchmark given the same cash.
  * Points sit at equal spacing (nights and weekends take no room), like a trading chart.
  */
-export function ValueChart({ series, cash, fundLabel, benchLabel, daily, height: wanted = 320 }) {
+export function ValueChart({ series, cash, fundLabel, benchLabel, daily, height: wanted = 320, live = false }) {
   const wrap = useRef(null);
   const [width, setWidth] = useState(720);
   const [hover, setHover] = useState(null);
+  const [inset, setInset] = useState(0); // the wrapper's left padding: where the drawing starts
 
   useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setWidth(Math.max(280, Math.floor(e.contentRect.width))));
+    const ro = new ResizeObserver(([e]) => {
+      setWidth(Math.max(280, Math.floor(e.contentRect.width)));
+      setInset(parseFloat(getComputedStyle(e.target).paddingLeft) || 0);
+    });
     ro.observe(wrap.current);
     return () => ro.disconnect();
   }, []);
@@ -111,8 +115,8 @@ export function ValueChart({ series, cash, fundLabel, benchLabel, daily, height:
 
   const onMove = (e) => {
     if (still) return;
-    const rect = wrap.current.getBoundingClientRect();
-    const px = e.clientX - rect.left - m.left;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * (width / (rect.width || width)) - m.left;
     const i = Math.max(0, Math.min(n - 1, Math.round((px / plotW) * (n - 1))));
     setHover(i);
   };
@@ -123,7 +127,7 @@ export function ValueChart({ series, cash, fundLabel, benchLabel, daily, height:
 
   return html`<div class="chart-wrap" ref=${wrap}>
     ${h &&
-    html`<div class="chart-tip" style=${`left:${Math.max(96, Math.min(width - 96, hx))}px;transform:translateX(-50%)`}>
+    html`<div class="chart-tip" style=${`left:${inset + Math.max(96 - inset, Math.min(width - 96, hx))}px;transform:translateX(-50%)`}>
       <div class="when">${when(h.t)}</div>
       <div class="ln"><span><i style=${`display:inline-block;width:12px;border-top:2px solid ${color}`}></i>${fundLabel}</span><b class="num">${money(h.v)} · ${pct(h.v / cash - 1)}</b></div>
       <div class="ln"><span><i style="display:inline-block;width:12px;border-top:2px dashed var(--bench)"></i>${benchLabel}</span><b class="num">${money(h.b)} · ${pct(h.b / cash - 1)}</b></div>
@@ -144,10 +148,11 @@ export function ValueChart({ series, cash, fundLabel, benchLabel, daily, height:
       <line x1=${m.left} x2=${m.left + plotW} y1=${baseY} y2=${baseY} stroke="var(--line-strong)" stroke-dasharray="3 4" />
       <text x=${width - 4} y=${baseY + 4} text-anchor="end" font-size="11.5" font-weight="600" fill="var(--ink-2)" style="font-variant-numeric:tabular-nums">${money(cash).replace(/\.00$/, '')}</text>
       ${geo.xTicks.map((t) => html`<text x=${t.x} y=${height - 6} text-anchor=${t.anchor} font-size="11.5" fill="var(--ink-3)">${t.label}</text>`)}
-      ${!still && html`<path d=${`${geo.fund}L${geo.x(n - 1).toFixed(1)} ${m.top + plotH}L${geo.x(0).toFixed(1)} ${m.top + plotH}Z`} fill=${`url(#${gid})`} />`}
-      <path d=${geo.bench} fill="none" stroke="var(--bench)" stroke-width="1.5" stroke-dasharray="4 4" stroke-linejoin="round" />
-      <path d=${geo.fund} fill="none" stroke=${color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-      ${!h && html`<circle cx=${geo.x(n - 1)} cy=${geo.y(lastPt.v)} r="4.5" fill=${color} stroke="var(--surface)" stroke-width="2" />`}
+      ${!still && html`<path class="chart-area" d=${`${geo.fund}L${geo.x(n - 1).toFixed(1)} ${m.top + plotH}L${geo.x(0).toFixed(1)} ${m.top + plotH}Z`} fill=${`url(#${gid})`} />`}
+      <path class="chart-bench" d=${geo.bench} fill="none" stroke="var(--bench)" stroke-width="1.5" stroke-dasharray="4 4" stroke-linejoin="round" />
+      <path class="chart-line" pathLength="1" d=${geo.fund} fill="none" stroke=${color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+      ${!h && live && html`<circle class="chart-pulse" cx=${geo.x(n - 1)} cy=${geo.y(lastPt.v)} r="4.5" fill=${color} style=${`transform-origin:${geo.x(n - 1)}px ${geo.y(lastPt.v)}px`} />`}
+      ${!h && html`<circle class="chart-dot" cx=${geo.x(n - 1)} cy=${geo.y(lastPt.v)} r="4.5" fill=${color} stroke="var(--surface)" stroke-width="2" style=${`transform-origin:${geo.x(n - 1)}px ${geo.y(lastPt.v)}px`} />`}
       ${h &&
       html`<g>
         <line x1=${hx} x2=${hx} y1=${m.top} y2=${m.top + plotH} stroke="var(--line-strong)" />

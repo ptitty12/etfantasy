@@ -30,6 +30,14 @@ npm run demo
 npm run demo:clear
 ```
 
+## Tests
+
+```
+npm test
+```
+
+Runs the whole app against a throwaway database and a pretend price feed, so it needs no network and touches no real data. It covers sign-up and sign-in, password recovery, launching and removing funds, the fund limit, comments, valuations, backtests, stock splits, what happens when the price feed goes down, and the production safeguards below. The same tests run on every push (see `.github/workflows/test.yml`).
+
 ## Deploy with Dokploy
 
 1. Create an **Application** and point it at this repository. Build type: **Dockerfile**.
@@ -49,10 +57,24 @@ npm run demo:clear
 | `UNDO_WINDOW_MINUTES` | `30` | How long a launch can be undone. |
 | `PORT` | `3000` | Port the server listens on. |
 | `DATA_DIR` | `/data` in Docker | Folder for the database. |
+| `BACKUPS_TO_KEEP` | `14` | How many daily database copies to keep. |
+| `API_REQUESTS_PER_MINUTE` | `300` | Requests one address may make per minute before it is asked to slow down. |
+| `TRUSTED_PROXIES` | `1` | How many proxies sit in front of the app. Leave at 1 for Dokploy alone; use 2 if Cloudflare (or similar) is in front of Dokploy, so limits apply per visitor rather than to everyone at once. |
 
 ### Backups
 
-Everything is in one file: `/data/etfantasy.db` (plus `-wal` and `-shm` files beside it while running). Copy that folder to back up the league.
+Everything is in one file: `/data/etfantasy.db` (plus `-wal` and `-shm` files beside it while running).
+
+The app saves a dated copy once a day to `/data/backups/etfantasy-YYYY-MM-DD.db` and keeps the last 14. To go back to one, stop the app, copy that file over `/data/etfantasy.db`, delete the `-wal` and `-shm` files, and start it again. These copies live on the same volume as the database, so they protect against a bad day, not a lost server: download one now and then if the league matters to you.
+
+### Built for the open internet
+
+- Sign-in is limited to 10 tries per username and 60 per address every 10 minutes; sign-ups to 10 per address an hour.
+- Changing or resetting a password signs out every other device.
+- Pages are served with a strict content policy, cannot be framed by other sites, and ask search engines not to list them.
+- If the price feed is down, the board keeps showing the last known prices with a notice, and launches are paused until live prices are back, so nobody locks in a stale price.
+- `/api/health` answers only while the database does; Docker uses it to restart a stuck container.
+- On a redeploy the app finishes requests in flight and closes the database before exiting.
 
 ## Carried-over 2025 picks
 

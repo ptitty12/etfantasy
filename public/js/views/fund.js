@@ -1,9 +1,10 @@
 // One fund: its value through time, what it holds, and what people say about it.
-import { html, useEffect, useState } from '../../vendor/preact-htm.js';
+import { html, useEffect, useRef, useState } from '../../vendor/preact-htm.js';
 import { AllocationBar, allocationSegments, ValueChart } from '../charts.js';
 import { ago, clock, dateLong, dir, money, pct, plural, price, signedMoney } from '../format.js';
 import { api, go, ranked, refreshLeague, toast, useAppState, userById } from '../store.js';
-import { Avatar, Delta, FundBadge, Icon, Loading, Modal } from '../ui.js';
+import { Avatar, Delta, FundBadge, Icon, LeagueDown, Loading, Modal } from '../ui.js';
+import { Rolling, Tick } from '../motion.js';
 import { Backtest } from './backtest.js';
 
 function Comments({ fund, comments, league, me, onChange }) {
@@ -23,9 +24,13 @@ function Comments({ fund, comments, league, me, onChange }) {
       setBusy(false);
     }
   };
+  const removing = useRef(new Set());
   const remove = async (id) => {
+    if (removing.current.has(id)) return; // a double tap is one delete
+    removing.current.add(id);
     await api('DELETE', `/api/comments/${id}`).catch((err) => toast(err.message));
-    onChange();
+    await onChange();
+    removing.current.delete(id);
   };
   return html`<section class="card">
     <div class="card-head"><h2 class="h-card">The floor</h2><span class="faint" style="font-size:13px">${comments.length ? plural(comments.length, 'comment') : ''}</span></div>
@@ -56,6 +61,8 @@ export function FundPage({ ticker }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [confirm, setConfirm] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const removeSent = useRef(false); // set at once, so two taps in the same instant are still one delete
   const [, tick] = useState(0);
 
   const load = async () => {
@@ -63,7 +70,7 @@ export function FundPage({ ticker }) {
       setData(await api('GET', `/api/funds/${encodeURIComponent(ticker)}`));
       setError(null);
     } catch (err) {
-      setError(err.message);
+      setError(err);
     }
   };
   useEffect(() => {
@@ -73,7 +80,16 @@ export function FundPage({ ticker }) {
     return () => (clearInterval(poll), clearInterval(second));
   }, [ticker]);
 
-  if (error && !data) return html`<main class="page narrow"><div class="card empty"><strong>Fund not found</strong>${error} <a class="link" href="#/">Back to the league</a></div></main>`;
+  if (error && !data) {
+    const gone = error.status === 404;
+    return html`<main class="page narrow"><div class="card empty" style="padding:56px 24px">
+      <strong>${gone ? 'Fund not found' : 'Could not load this fund'}</strong>
+      <p style="margin:4px 0 18px">${gone ? `There is no fund with the ticker ${ticker.toUpperCase().slice(0, 12)}. It may have been removed.` : error.message}</p>
+      ${!gone && html`<button type="button" class="btn" onClick=${load} style="margin-right:8px">Try again</button>`}
+      <a class="btn ghost" href="#/">Back to the league</a>
+    </div></main>`;
+  }
+  if (!league && app.leagueError) return html`<main class="page narrow"><${LeagueDown} message=${app.leagueError} onRetry=${refreshLeague} /></main>`;
   if (!data || !league) return html`<main class="page"><${Loading} height=${520} /></main>`;
 
   const { fund, series, comments } = data;
@@ -88,7 +104,23 @@ export function FundPage({ ticker }) {
   const byRet = [...fund.holdings].sort((a, b) => b.ret - a.ret);
   const benchName = data.benchmark.name;
 
+  // The phone's own share sheet where there is one; otherwise copy the link.
+  const share = async () => {
+    const url = location.href;
+    const text = `${fund.name} (${fund.ticker}) is ${fund.ret >= 0 ? 'up' : 'down'} ${pct(Math.abs(fund.ret)).replace(/^[+−]/, '')} on ETFantasy`;
+    try {
+      if (navigator.share) return await navigator.share({ title: `${fund.ticker} · ETFantasy`, text, url });
+      await navigator.clipboard.writeText(url);
+      toast('Link copied.');
+    } catch (err) {
+      if (err?.name !== 'AbortError') toast('Could not share. Copy the address from your browser.');
+    }
+  };
+
   const remove = async () => {
+    if (removeSent.current) return;
+    removeSent.current = true;
+    setRemoving(true);
     try {
       await api('DELETE', `/api/funds/${fund.id}`);
       await refreshLeague();
@@ -97,6 +129,8 @@ export function FundPage({ ticker }) {
     } catch (err) {
       toast(err.message);
       setConfirm(false);
+      setRemoving(false);
+      removeSent.current = false;
     }
   };
 
@@ -117,11 +151,12 @@ export function FundPage({ ticker }) {
           <a href=${`#/u/${owner?.username}`}>${owner?.displayName}</a> · Listed ${dateLong(fund.createdAt)}${rank ? html` · Ranked ${rank} of ${board.length}` : ''}
         </div>
       </div>
+      <button type="button" class="btn ghost share-btn" onClick=${share} aria-label=${`Share ${fund.name}`}>${Icon.share(15)}<span>Share</span></button>
     </div>
 
     <section class="card">
       <div class="card-pad" style="padding-bottom:6px">
-        <div class="hero-num num">${money(fund.value)}</div>
+        <div class="hero-num num"><${Tick} value=${fund.value}><${Rolling} value=${fund.value} from=${fund.startingCash} format=${money} /><//></div>
         <div class="hero-row">
           <span><${Delta} value=${fund.ret} chip /><span class="lbl">${signedMoney(fund.value - fund.startingCash)} all time</span></span>
           <span><${Delta} value=${fund.dayPct} /><span class="lbl">today</span></span>
@@ -133,7 +168,7 @@ export function FundPage({ ticker }) {
           <span><i style="border-top-style:dotted;border-color:var(--line-strong)"></i>Starting cash</span>
         </div>
       </div>
-      <${ValueChart} series=${series} cash=${fund.startingCash} fundLabel=${fund.ticker} benchLabel=${benchName} daily=${data.resolution === 'daily'} />
+      <${ValueChart} series=${series} cash=${fund.startingCash} fundLabel=${fund.ticker} benchLabel=${benchName} daily=${data.resolution === 'daily'} live=${!!data.market?.open} />
       ${still && html`<div class="card-foot" style="padding-top:0">Listed while the market was closed. The line starts moving at the next open.</div>`}
     </section>
 
@@ -179,10 +214,10 @@ export function FundPage({ ticker }) {
     </div>
 
     ${confirm &&
-    html`<${Modal} onClose=${() => setConfirm(false)}>
+    html`<${Modal} onClose=${() => !removing && setConfirm(false)}>
       <h2>${canUndo ? 'Undo this launch?' : `Remove ${fund.ticker}?`}</h2>
       <p class="muted" style="margin-top:8px">${fund.name} and its history will be deleted for good. ${canUndo ? 'You can build a new fund right after.' : 'This cannot be undone.'}</p>
-      <div class="actions"><button type="button" class="btn ghost" onClick=${() => setConfirm(false)}>Keep it</button><button type="button" class="btn danger" onClick=${remove}>${canUndo ? 'Undo launch' : 'Remove fund'}</button></div>
+      <div class="actions"><button type="button" class="btn ghost" disabled=${removing} onClick=${() => setConfirm(false)}>Keep it</button><button type="button" class="btn danger" disabled=${removing} onClick=${remove}>${removing ? 'Removing…' : canUndo ? 'Undo launch' : 'Remove fund'}</button></div>
     <//>`}
   </main>`;
 }

@@ -58,10 +58,13 @@ export async function loadConfig() {
 }
 
 let leagueTimer = null;
+let leagueLoadedAt = 0; // by this device's clock
+let pollRun = 0;
 export async function refreshLeague() {
   try {
     state.league = await api('GET', '/api/league');
     state.leagueError = null;
+    leagueLoadedAt = Date.now();
   } catch (err) {
     state.leagueError = err.message;
   }
@@ -71,19 +74,23 @@ export async function refreshLeague() {
 /** Keep the league fresh while the tab is visible: every 20s in market hours, every minute otherwise. */
 export function startLeaguePolling() {
   stopLeaguePolling();
+  const run = pollRun;
   const tick = async () => {
     if (!document.hidden) await refreshLeague();
-    leagueTimer = setTimeout(tick, state.league?.market?.open ? 20_000 : 60_000);
+    if (run !== pollRun) return; // stopped, or restarted, while that was loading
+    // Nothing to show yet: try again soon rather than leaving an error on screen for a minute.
+    leagueTimer = setTimeout(tick, !state.league ? 5_000 : state.league.market?.open ? 20_000 : 60_000);
   };
   tick();
   document.addEventListener('visibilitychange', onVisible);
 }
 export function stopLeaguePolling() {
+  pollRun++;
   clearTimeout(leagueTimer);
   document.removeEventListener('visibilitychange', onVisible);
 }
 function onVisible() {
-  if (!document.hidden && state.league && Date.now() - state.league.asOf > 20_000) refreshLeague();
+  if (!document.hidden && Date.now() - leagueLoadedAt > 20_000) refreshLeague();
 }
 
 export function toast(message) {
@@ -127,18 +134,62 @@ export function setTheme(theme) {
 export const go = (path) => {
   location.hash = path;
 };
+// Each history entry gets a number, and we remember how far down it was scrolled. A new
+// page starts at the top; going Back returns you to where you were on the old one.
+const scrolls = new Map();
+let entry = 0;
+function enterPage() {
+  const known = history.state?.etfEntry;
+  entry = known ?? Date.now() + Math.random();
+  try {
+    if (known == null) history.replaceState({ ...history.state, etfEntry: entry }, '');
+  } catch {}
+  return known != null; // true when we have been on this entry before
+}
+
 export function useRoute() {
   const read = () => (location.hash.replace(/^#/, '') || '/').split('?')[0];
   const [path, setPath] = useState(read());
   useEffect(() => {
+    try {
+      history.scrollRestoration = 'manual';
+    } catch {}
+    enterPage();
+    const onScroll = () => scrolls.set(entry, window.scrollY);
     const fn = () => {
+      const back = enterPage();
+      const y = (back && scrolls.get(entry)) || 0;
       setPath(read());
       window.scrollTo(0, 0);
+      // Once the page has drawn, so there is something to scroll to.
+      if (y) {
+        let done = false;
+        const restore = () => {
+          if (done) return;
+          done = true;
+          window.scrollTo(0, y);
+        };
+        requestAnimationFrame(() => requestAnimationFrame(restore));
+        setTimeout(restore, 150); // in case frames are not being drawn right now
+      }
     };
     window.addEventListener('hashchange', fn);
-    return () => window.removeEventListener('hashchange', fn);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('hashchange', fn);
+      window.removeEventListener('scroll', onScroll);
+    };
   }, []);
   return path;
+}
+
+/** decodeURIComponent that hands back the raw text when the address is mangled, instead of throwing. */
+export function safeDecode(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
 }
 
 // --- Derived league helpers ---

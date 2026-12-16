@@ -105,7 +105,8 @@ a, button, summary, input { touch-action: manipulation; }
 .nav-link:hover { color: var(--ink); }
 .nav-link.on { color: var(--ink); background: var(--line); }
 .nav-right { display: flex; align-items: center; gap: 12px; }
-.page { max-width: 1180px; margin: 0 auto; padding: 36px max(24px, env(safe-area-inset-right)) 96px max(24px, env(safe-area-inset-left)); }
+.page { max-width: 1180px; margin: 0 auto; padding: 36px max(24px, env(safe-area-inset-right)) 44px max(24px, env(safe-area-inset-left)); }
+.foot { max-width: 1180px; margin: 0 auto; padding: 0 max(24px, env(safe-area-inset-right)) 56px max(24px, env(safe-area-inset-left)); color: var(--ink-3); font-size: 12.5px; text-align: center; }
 .page.narrow { max-width: 760px; }
 
 /* ---------- Type ---------- */
@@ -151,11 +152,14 @@ a, button, summary, input { touch-action: manipulation; }
 .empty strong { display: block; color: var(--ink); font-size: 17px; margin-bottom: 4px; letter-spacing: -0.01em; }
 
 /* ---------- Segmented control ---------- */
-.seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--line); }
-.seg button { padding: 5px 12px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--ink-2); transition: color 0.15s; }
+.seg { position: relative; display: inline-flex; padding: 2px; border-radius: 9px; background: var(--line); }
+.seg-thumb { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 7px; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); pointer-events: none; }
+.seg.moving .seg-thumb { transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.seg.has-thumb button.on { background: none; box-shadow: none; }
+.seg button { position: relative; z-index: 1; padding: 5px 12px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--ink-2); transition: color 0.15s; }
 .seg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
-:root[data-theme="dark"] .seg button.on { background: #636366; }
-@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .seg button.on { background: #636366; } }
+:root[data-theme="dark"] :is(.seg:not(.has-thumb) button.on, .seg-thumb) { background: #636366; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) :is(.seg:not(.has-thumb) button.on, .seg-thumb) { background: #636366; } }
 
 /* ---------- Pills, deltas, badges ---------- */
 .pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--line); color: var(--ink-2); }
@@ -175,6 +179,7 @@ a, button, summary, input { touch-action: manipulation; }
 
 /* ---------- Stat tiles ---------- */
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+.tiles.three { grid-template-columns: repeat(3, 1fr); }
 .tile { padding: 18px 20px; min-width: 0; }
 .tile .label { font-size: 13px; color: var(--ink-2); font-weight: 500; }
 .tile .value { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -340,6 +345,7 @@ a, button, summary, input { touch-action: manipulation; }
 
 /* ---------- Modal, menu, toast ---------- */
 .scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.4); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 20px; animation: fade 0.18s ease; }
+.modal:focus { outline: none; }
 .modal { width: 100%; max-width: 440px; max-height: calc(100dvh - 40px); overflow: auto; background: var(--surface); border-radius: 22px; box-shadow: var(--shadow-pop); padding: 28px; animation: rise 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
 .modal h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
 .modal .actions { display: flex; gap: 10px; margin-top: 24px; }
@@ -347,6 +353,8 @@ a, button, summary, input { touch-action: manipulation; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
 .menu-wrap { position: relative; }
+.menu-wrap > button { display: grid; place-items: center; border-radius: 50%; }
+@media (pointer: coarse) { .menu-wrap > button { width: 44px; height: 44px; margin: -6px; } }
 .menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 210px; background: var(--surface); border-radius: 14px; box-shadow: var(--shadow-pop); padding: 6px; z-index: 50; animation: rise 0.16s ease; }
 .menu a, .menu button { display: flex; width: 100%; align-items: center; padding: 9px 12px; border-radius: 9px; font-size: 14px; text-align: left; }
 .menu a:hover, .menu button:hover { background: var(--line); }
@@ -354,8 +362,8 @@ a, button, summary, input { touch-action: manipulation; }
 .menu .me { padding: 9px 12px 8px; }
 .menu .me b { display: block; font-weight: 600; }
 .menu .me span { font-size: 13px; color: var(--ink-2); }
-.toasts { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 80; display: grid; gap: 8px; justify-items: center; pointer-events: none; }
-.toast { background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; box-shadow: var(--shadow-pop); animation: rise 0.2s ease; max-width: min(90vw, 480px); text-align: center; }
+.toasts { position: fixed; left: 0; right: 0; padding: 0 16px; bottom: 28px; z-index: 80; display: grid; gap: 8px; justify-items: center; pointer-events: none; }
+.toast { background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 22px; font-size: 14px; font-weight: 500; box-shadow: var(--shadow-pop); animation: rise 0.2s ease; max-width: min(90vw, 480px); text-align: center; }
 .skeleton { border-radius: var(--radius); background: linear-gradient(90deg, var(--line) 25%, transparent 50%, var(--line) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
@@ -421,8 +429,74 @@ a, button, summary, input { touch-action: manipulation; }
   .board-head > :nth-child(4), .board-row > :nth-child(4) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .chart-pulse { display: none; }
 }
+
+/* ---------- Motion ----------
+   Short, quiet and purposeful: things arrive, numbers tick, the chosen option slides.
+   All of it is switched off below for anyone who asks their device for reduced motion. */
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes dot-in { from { transform: scale(0); } }
+@keyframes ring { 0% { transform: scale(1); opacity: 0.45; } 70%, 100% { transform: scale(3.4); opacity: 0; } }
+@keyframes tick-up { 0%, 25% { background-color: var(--up-soft); box-shadow: 0 0 0 5px var(--up-soft); } }
+@keyframes tick-down { 0%, 25% { background-color: var(--down-soft); box-shadow: 0 0 0 5px var(--down-soft); } }
+@keyframes brighten { 0% { filter: brightness(1.5); } }
+
+/* A page arrives top to bottom, each block a beat after the one above. */
+main.page > :not(.scrim) { animation: rise-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+main.page > :nth-child(2):not(.scrim) { animation-delay: 45ms; }
+main.page > :nth-child(3):not(.scrim) { animation-delay: 90ms; }
+main.page > :nth-child(4):not(.scrim) { animation-delay: 135ms; }
+main.page > :nth-child(5):not(.scrim) { animation-delay: 180ms; }
+main.page > :nth-child(n + 6):not(.scrim) { animation-delay: 220ms; }
+:is(.tiles, .my-funds, .awards, .bt-stats) > * { animation: rise-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+:is(.tiles, .my-funds, .awards, .bt-stats) > :nth-child(2) { animation-delay: 50ms; }
+:is(.tiles, .my-funds, .awards, .bt-stats) > :nth-child(3) { animation-delay: 100ms; }
+:is(.tiles, .my-funds, .awards, .bt-stats) > :nth-child(n + 4) { animation-delay: 150ms; }
+.board-row, .list-row, .result, .basket-row { animation: rise-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+:is(.board-row, .list-row, .result):nth-child(2) { animation-delay: 25ms; }
+:is(.board-row, .list-row, .result):nth-child(3) { animation-delay: 50ms; }
+:is(.board-row, .list-row, .result):nth-child(4) { animation-delay: 75ms; }
+:is(.board-row, .list-row, .result):nth-child(5) { animation-delay: 100ms; }
+:is(.board-row, .list-row, .result):nth-child(6) { animation-delay: 125ms; }
+:is(.board-row, .list-row, .result):nth-child(7) { animation-delay: 150ms; }
+:is(.board-row, .list-row, .result):nth-child(n + 8) { animation-delay: 175ms; }
+
+/* Charts draw themselves once, then stay put while prices update. */
+.chart-line, .spark-line { stroke-dasharray: 1; }
+.chart-line { animation: draw 1.1s cubic-bezier(0.3, 0.6, 0.2, 1) backwards; }
+.spark-line { animation: draw 0.9s cubic-bezier(0.3, 0.6, 0.2, 1) 0.15s backwards; }
+.chart-area { animation: fade-in 0.8s ease 0.45s backwards; }
+.chart-bench { animation: fade-in 0.6s ease 0.25s backwards; }
+.chart-dot { animation: dot-in 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) 0.95s backwards; }
+.chart-pulse { opacity: 0; animation: ring 2.4s ease-out 1.4s infinite; }
+.chart-tip { animation: fade-in 0.12s ease backwards; }
+.alloc span { transform-origin: left center; animation: grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.alloc span:nth-child(2) { animation-delay: 60ms; }
+.alloc span:nth-child(3) { animation-delay: 120ms; }
+.alloc span:nth-child(n + 4) { animation-delay: 180ms; }
+
+/* A value that just changed says so, briefly. */
+.tick { border-radius: 6px; }
+.tick-up { animation: tick-up 1.1s ease-out; }
+.tick-down { animation: tick-down 1.1s ease-out; }
+
+/* Small confirmations. */
+.tab.on svg, .add.done svg, .swatch.on { animation: pop 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.meter.full i { animation: brighten 0.9s ease-out; }
+.bt-more[open] > .table-scroll { animation: rise-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.delta.chip, .pill, .banner { transition: background-color 0.3s ease, color 0.3s ease; }
+.badge, .avatar { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+a:active > .who .badge, .fund-card:active .badge { transform: scale(0.94); }
+.share-btn { margin-left: auto; flex: none; align-self: center; }
+.share-btn svg { flex: none; }
+.confetti { position: fixed; left: 50%; top: 42%; z-index: 90; width: 0; height: 0; pointer-events: none; }
+.confetti i { position: absolute; left: -5px; top: -7px; width: 9px; height: 13px; border-radius: 2px; will-change: transform, opacity; }
 
 /* ---------- Phones ---------- */
 @media (max-width: 720px) {
@@ -444,7 +518,12 @@ a, button, summary, input { touch-action: manipulation; }
   .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 46px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--ink-3); border-radius: 12px; transition: color 0.15s, transform 0.12s; }
   .tab.on { color: var(--accent); }
   .tab:active { transform: scale(0.94); }
-  .page { padding: 20px max(16px, env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .page { padding: 20px max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left)); }
+  .foot { padding: 0 max(20px, env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+  .tiles.three { grid-template-columns: repeat(2, 1fr); }
+  .tiles.three > :first-child { grid-column: 1 / -1; }
+  .share-btn span { display: none; }
+  .btn.share-btn { width: 42px; height: 42px; padding: 0; justify-content: center; border-radius: 50%; }
   .toasts { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .page-head { margin-bottom: 20px; gap: 14px; }
 
@@ -494,6 +573,7 @@ a, button, summary, input { touch-action: manipulation; }
   .btn { height: 40px; padding: 0 18px; }
   .btn.lg { height: 50px; }
   .seg { padding: 3px; border-radius: 11px; }
+  .seg-thumb { top: 3px; bottom: 3px; border-radius: 8px; }
   .seg button { padding: 8px 13px; border-radius: 8px; font-size: 14px; }
   .icon-btn, .icon-btn.sm { width: 40px; height: 40px; }
   .icon-btn.xs { width: 34px; height: 34px; }

@@ -4,6 +4,7 @@ import { Sparkline } from '../charts.js';
 import { money, plural, price } from '../format.js';
 import { api, go, refreshLeague, toast, useAppState } from '../store.js';
 import { Delta, FundBadge, Icon, Modal } from '../ui.js';
+import { celebrate } from '../motion.js';
 import { Backtest } from './backtest.js';
 
 const DRAFT_KEY = 'etf-draft';
@@ -68,6 +69,7 @@ export function Builder() {
   useEffect(() => {
     const term = query.trim();
     if (!term) {
+      seq.current++; // drop any answer still on its way
       setResults(null);
       setSearching(false);
       return;
@@ -125,7 +127,10 @@ export function Builder() {
     : !full ? (left > 0 ? `Allocate the remaining ${trim2(left)}%.` : `You are over by ${trim2(-left)}%.`)
     : null;
 
+  const launching = useRef(false); // set at once, so a double tap is one launch
   const launch = async () => {
+    if (launching.current) return;
+    launching.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -136,10 +141,12 @@ export function Builder() {
       localStorage.removeItem(DRAFT_KEY);
       await refreshLeague();
       toast(`${out.ticker} is live. Good luck.`);
+      celebrate();
       go(`/f/${out.ticker}`);
     } catch (err) {
       setError(err.message);
       setBusy(false);
+      launching.current = false;
     }
   };
 

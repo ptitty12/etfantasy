@@ -3,7 +3,7 @@ import { html, useState } from '../../vendor/preact-htm.js';
 import { Sparkline } from '../charts.js';
 import { age, dateLong, dir, money, pct, plural } from '../format.js';
 import { api, getTheme, ranked, refreshLeague, setTheme, setUser, toast, useAppState } from '../store.js';
-import { Avatar, Delta, FundBadge, Loading, Modal, Seg } from '../ui.js';
+import { Avatar, Delta, FundBadge, LeagueDown, Loading, Modal, Seg } from '../ui.js';
 
 // ---------------------------------------------------------------------------
 // Manager profile
@@ -11,12 +11,13 @@ import { Avatar, Delta, FundBadge, Loading, Modal, Seg } from '../ui.js';
 export function ManagerPage({ username }) {
   const app = useAppState();
   const league = app.league;
-  if (!league) return html`<main class="page"><${Loading} height=${360} /></main>`;
+  if (!league) return html`<main class="page">${app.leagueError ? html`<${LeagueDown} message=${app.leagueError} onRetry=${refreshLeague} />` : html`<${Loading} height=${360} />`}</main>`;
   const person = league.users.find((u) => u.username.toLowerCase() === username.toLowerCase());
   if (!person) return html`<main class="page narrow"><div class="card empty"><strong>No such manager</strong><a class="link" href="#/">Back to the league</a></div></main>`;
 
   const funds = ranked(league.funds.filter((f) => f.userId === person.id));
-  const board = ranked(league.funds);
+  // Rank within what the league page shows: skip the 2025 picks if they are hidden there.
+  const board = ranked(app.showLegacy || funds.some((f) => f.legacy) ? league.funds : league.funds.filter((f) => !f.legacy));
   const isMe = person.id === app.user?.id;
   const avg = funds.length ? funds.reduce((s, f) => s + f.ret, 0) / funds.length : null;
   const total = funds.reduce((s, f) => s + f.value, 0);
@@ -37,7 +38,7 @@ export function ManagerPage({ username }) {
           ${isMe && html`<p style="margin:6px 0 18px">It takes about two minutes.</p><a class="btn blue lg" href="#/new">Build your first fund</a>`}
         </div>`
       : html`
-          <div class="tiles" style="grid-template-columns:repeat(3,1fr)">
+          <div class="tiles three">
             <div class="card tile"><div class="label">Total value</div><div class="value num">${money(total)}</div><div class="note">from ${money(invested).replace('.00', '')} across ${plural(funds.length, 'fund')}</div></div>
             <div class="card tile"><div class="label">Average return</div><div class=${`value num ${dir(avg)}`}>${pct(avg)}</div><div class="note">across their funds</div></div>
             <div class="card tile"><div class="label">Best fund</div><div class="value num">${funds[0].ticker} <span class=${dir(funds[0].ret)}>${pct(funds[0].ret)}</span></div><div class="note">ranked ${board.findIndex((f) => f.id === funds[0].id) + 1} of ${board.length}</div></div>
