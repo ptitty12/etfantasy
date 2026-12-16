@@ -344,6 +344,10 @@ test('bad requests get a clear answer, not a crash', async () => {
   assert.equal((await raw('{not json')).status, 400);
   assert.equal((await raw('username=a', 'application/x-www-form-urlencoded')).status, 415);
   assert.equal((await raw(JSON.stringify({ username: 'a'.repeat(300_000) }))).status, 413);
+  assert.equal((await raw('{}')).status, 401, 'and the connection it came in on still works');
+  // Something absurdly large is refused outright; the server may simply hang up on it.
+  const absurd = await raw(JSON.stringify({ username: 'a'.repeat(6_000_000) })).then((r) => r.status, () => 'hung up');
+  assert.ok(absurd === 413 || absurd === 'hung up', `got ${absurd}`);
   assert.equal((await raw('null')).status, 401);
   assert.equal((await fetch(`${base}/`, { method: 'POST' })).status, 405);
   assert.equal((await anon.get('/api/funds/%E0%A4%A')).status, 400, 'a mangled address is a bad request');

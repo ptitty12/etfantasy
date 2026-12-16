@@ -29,15 +29,30 @@ export function route(method, pattern, handler) {
   routes.push({ method, regex: new RegExp(`^${source}$`), keys, handler });
 }
 
-async function readJson(req) {
+const MAX_BODY = 200_000; // the most we accept
+const MAX_DRAIN = 2_000_000; // the most we will read past that, just to answer politely
+
+/**
+ * The request body as JSON. A body that is too large is still read to its end (up to a
+ * point) before we say so: answering part-way through an upload leaves the connection
+ * with half a request in it, and the next request on that connection is never answered.
+ * Past that point the connection is closed instead of being reused.
+ */
+async function readJson(req, res) {
   if (req.method === 'GET' || req.method === 'HEAD') return {};
+  const tooLarge = (hangUp) => {
+    if (hangUp) res.setHeader('Connection', 'close');
+    return new HttpError(413, 'That request is too large.');
+  };
+  if (Number(req.headers['content-length']) > MAX_DRAIN) throw tooLarge(true);
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 200_000) throw new HttpError(413, 'That request is too large.');
-    chunks.push(chunk);
+    if (size > MAX_DRAIN) throw tooLarge(true);
+    if (size <= MAX_BODY) chunks.push(chunk);
   }
+  if (size > MAX_BODY) throw tooLarge(false);
   if (!size) return {};
   if (!String(req.headers['content-type'] || '').includes('application/json')) throw new HttpError(415, 'Send JSON.');
   try {
@@ -204,7 +219,7 @@ export function createHandler({ publicDir, apiPerMinute = 300 }) {
           const m = r.regex.exec(url.pathname);
           if (!m) continue;
           const params = Object.fromEntries(r.keys.map((k, i) => [k, decode(m[i + 1])]));
-          const body = await readJson(req);
+          const body = await readJson(req, res);
           const data = await r.handler({ req, res, params, query: url.searchParams, body, ip: clientIp(req) });
           return sendJson(req, res, 200, data ?? { ok: true });
         }
